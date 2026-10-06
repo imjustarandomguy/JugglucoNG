@@ -1281,6 +1281,9 @@
     <string name="nightscout_url_placeholder">https://nightscout.example.com</string>
     <string name="nightscout_use_v3_api">Usar API v3</string>
     <string name="nightscout_use_v3_api_desc">Desative se o servidor não oferecer suporte a v3</string>
+    <string name="nightscout_wifi_only">Enviar somente por Wi-Fi</string>
+    <string name="nightscout_wifi_only_desc">Reter os envios em dados móveis</string>
+    <string name="nightscout_status_wifi_waiting">Aguardando Wi-Fi</string>
     <string name="nightscout_follow_desc">Cria um sensor virtual somente leitura a partir deste URL do Nightscout.</string>
     <string name="nightscout_follow_url_required">Insira primeiro um URL do Nightscout</string>
     <string name="nightscout_test_testing">Testando…</string>
