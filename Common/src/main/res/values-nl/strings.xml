@@ -3868,5 +3868,10 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="health_connect_resting_heart_rate_permission_needed">Sta toegang tot rusthartslag toe in Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Rust %1$d bpm</string>
     <string name="floating_tap_details">Details bij tikken</string>
-    <string name="floating_tap_details_desc">Tikken toont de grafiek en details, lang drukken opent de app</string>
+    <string name="floating_tap_details_desc">Tikken toont de grafiek en details</string>
+    <string name="floating_above_status_bar">Boven de statusbalk</string>
+    <string name="floating_above_status_bar_desc">Blijft aantikbaar boven de statusbalk</string>
+    <string name="floating_accessibility_service_off">Zet ‘%1$s’ aan in de toegankelijkheidsinstellingen</string>
+    <string name="floating_accessibility_service_label">JugglucoNG zwevende glucose</string>
+    <string name="floating_accessibility_service_desc">Maakt de zwevende glucose boven de statusbalk aantikbaar. Leest het scherm niet.</string>
 </resources>

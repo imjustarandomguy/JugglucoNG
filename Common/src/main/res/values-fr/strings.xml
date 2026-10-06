@@ -3833,5 +3833,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_resting_heart_rate_permission_needed">Autorisez la fréquence au repos dans Santé Connect</string>
     <string name="resting_heart_rate_tooltip_value">Repos %1$d bpm</string>
     <string name="floating_tap_details">Détails au toucher</string>
-    <string name="floating_tap_details_desc">Un appui affiche le graphique et les détails, un appui long ouvre l\'application</string>
+    <string name="floating_tap_details_desc">Un appui affiche le graphique et les détails</string>
+    <string name="floating_above_status_bar">Au-dessus de la barre d\'état</string>
+    <string name="floating_above_status_bar_desc">Reste touchable au-dessus de la barre d\'état</string>
+    <string name="floating_accessibility_service_off">Activez « %1$s » dans les paramètres d\'accessibilité</string>
+    <string name="floating_accessibility_service_label">JugglucoNG glucose flottant</string>
+    <string name="floating_accessibility_service_desc">Permet de toucher le glucose flottant au-dessus de la barre d\'état. Ne lit pas l\'écran.</string>
 </resources>

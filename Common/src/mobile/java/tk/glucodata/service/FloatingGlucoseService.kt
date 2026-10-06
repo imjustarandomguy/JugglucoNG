@@ -35,12 +35,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import tk.glucodata.ui.optOutOfForceDark
 import tk.glucodata.UiRefreshBus
 import tk.glucodata.data.GlucoseRepository
 import tk.glucodata.data.settings.FloatingSettingsRepository
 import tk.glucodata.ui.overlay.FloatingDetailsCard
+import tk.glucodata.ui.overlay.FloatingDetailsCardWidth
 import tk.glucodata.ui.overlay.FloatingDetailsRequest
 import tk.glucodata.ui.overlay.FloatingGlucoseOverlay
 import tk.glucodata.ui.overlay.OverlayPosition
@@ -56,8 +59,6 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         private const val FLOATING_HISTORY_WINDOW_MS = 6L * 60L * 60L * 1000L
         /** How long the details card stays open on its own. */
         private const val DETAILS_TIMEOUT_MS = 10_000L
-        /** A tap within this of the card closing on an outside touch is that same touch. */
-        private const val DETAILS_REOPEN_GUARD_MS = 400L
 
         internal fun displayCutoutBounds(display: Display?): Rect? =
             if (android.os.Build.VERSION.SDK_INT >= 29 && display != null) {
@@ -106,9 +107,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
     
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    // The details card has a window of its own. Growing the pill's window to
-    // hold it re-centred the pill over the card (pushing it off screen near an
-    // edge) and lagged while the window resized.
+    // The details card has its own window, so opening it never resizes or moves the pill.
     private var detailsRoot: View? = null
     private var detailsClosedByOutsideTouchAt = 0L
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -127,6 +126,16 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         glucoseRepository.refreshSensorSerial()
 
         setupOverlay()
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         observeSettings()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -184,6 +193,8 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
     private var legacyPixelPosition: Pair<Int, Int>? = null
     private var screenArea: OverlayScreenArea? = null
     private var dragging = false
+    // The app's WindowManager or FloatingAccessibilityService's; see attachToHost.
+    private var hostWindowManager: WindowManager? = null
 
     private fun setupOverlay() {
         if (composeView != null) return
@@ -227,6 +238,10 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
                     onDragFinished = { persistViewPosition() },
                     cutoutDataFlow = cutoutData,
                     onToggleDetails = { toggleDetails(it) },
+                    onOpenApp = {
+                        closeDetails()
+                        openApp()
+                    },
                 )
             }
         }
@@ -267,12 +282,8 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             )
         )
 
-        try {
-            windowManager?.addView(root, layoutParams)
-            root.requestApplyInsets()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        // attachToHost adds it once the settings are known; the layout listener
+        // places it again once it has its size.
     }
     
     private fun toggleDetails(request: FloatingDetailsRequest) {
@@ -280,17 +291,16 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             closeDetails()
             return
         }
-        // A tap on the pill while the card is open reaches the card first, as
-        // a touch outside it, and has closed it already: leave it closed.
-        if (android.os.SystemClock.uptimeMillis() - detailsClosedByOutsideTouchAt < DETAILS_REOPEN_GUARD_MS) return
+        // A pill tap this soon after an outside touch closed the card is that same touch.
+        val sinceClosed = android.os.SystemClock.uptimeMillis() - detailsClosedByOutsideTouchAt
+        if (sinceClosed < android.view.ViewConfiguration.getLongPressTimeout()) return
         openDetails(request)
     }
 
     /**
-     * Opens the card next to the pill, on whichever side keeps it on screen:
-     * below the pill in the top half of the screen and above it in the bottom
-     * half, lined up with the pill's left edge in the left half and its right
-     * edge in the right half, and centred under the camera for the island.
+     * Opens the card beside the pill, on the side with room: away from the edge
+     * an island is docked to; for the free pill below it in the top half of the
+     * screen and above it in the bottom half, aligned to its nearer side edge.
      */
     private fun openDetails(request: FloatingDetailsRequest) {
         val wm = windowManager ?: return
@@ -301,7 +311,9 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         val pillTop = location[1]
         val pillRight = pillLeft + anchor.width
         val pillBottom = pillTop + anchor.height
-        val screen = screenSize()
+        val pillCentreX = (pillLeft + pillRight) / 2
+        val pillCentreY = (pillTop + pillBottom) / 2
+        val screen = displaySizePx()
         val density = resources.displayMetrics.density
         val gap = (6 * density).toInt()
         val margin = (8 * density).toInt()
@@ -313,32 +325,46 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                // Touches elsewhere still reach the app below; the card only
-                // hears about them, to close.
+                // Outside touches still reach the app below; the card only closes on them.
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         )
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        val below = (pillTop + pillBottom) / 2 < screen.y / 2
-        params.y = if (below) pillBottom + gap else screen.y - pillTop + gap
-        val pillCentreX = (pillLeft + pillRight) / 2
-        val horizontal = when {
-            dynamicIslandEnabled && cutoutData.value.edge.let { it == CutoutEdge.TOP || it == CutoutEdge.NONE } -> {
-                params.x = pillCentreX - screen.x / 2
-                Gravity.CENTER_HORIZONTAL
+        val cardWidth = (FloatingDetailsCardWidth.value * density).toInt()
+        // Left edge for a card centred on, or aligned with, the pill, kept on screen.
+        fun cardLeft(left: Int) = left.coerceIn(margin, maxOf(margin, screen.x - cardWidth - margin))
+        val islandEdge = if (dynamicIslandEnabled) currentIslandEdge() else null
+        when (islandEdge) {
+            CutoutEdge.LEFT -> {
+                params.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                params.x = pillRight + gap
+                params.y = pillCentreY - screen.y / 2
             }
-            pillCentreX < screen.x / 2 -> {
-                params.x = maxOf(margin, pillLeft)
-                Gravity.START
+            CutoutEdge.RIGHT -> {
+                params.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                params.x = screen.x - pillLeft + gap
+                params.y = pillCentreY - screen.y / 2
             }
-            else -> {
-                params.x = maxOf(margin, screen.x - pillRight)
-                Gravity.END
+            CutoutEdge.BOTTOM -> {
+                params.gravity = Gravity.BOTTOM or Gravity.START
+                params.x = cardLeft(pillCentreX - cardWidth / 2)
+                params.y = screen.y - pillTop + gap
+            }
+            CutoutEdge.TOP, CutoutEdge.NONE -> {
+                params.gravity = Gravity.TOP or Gravity.START
+                params.x = cardLeft(pillCentreX - cardWidth / 2)
+                params.y = pillBottom + gap
+            }
+            null -> {
+                val below = pillCentreY < screen.y / 2
+                val alignStart = pillCentreX < screen.x / 2
+                params.gravity = (if (below) Gravity.TOP else Gravity.BOTTOM) or Gravity.START
+                params.x = cardLeft(if (alignStart) pillLeft else pillRight - cardWidth)
+                params.y = if (below) pillBottom + gap else screen.y - pillTop + gap
             }
         }
-        params.gravity = (if (below) Gravity.TOP else Gravity.BOTTOM) or horizontal
 
         val root = OutsideTouchContainer(this) {
             detailsClosedByOutsideTouchAt = android.os.SystemClock.uptimeMillis()
@@ -391,23 +417,10 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
     }
 
-    /** Full display size in pixels, which the overlay windows are laid out against. */
-    @Suppress("DEPRECATION")
-    private fun screenSize(): android.graphics.Point {
-        val wm = windowManager ?: return android.graphics.Point(0, 0)
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            val bounds = wm.currentWindowMetrics.bounds
-            return android.graphics.Point(bounds.width(), bounds.height())
-        }
-        val metrics = android.util.DisplayMetrics()
-        wm.defaultDisplay.getRealMetrics(metrics)
-        return android.graphics.Point(metrics.widthPixels, metrics.heightPixels)
-    }
-
     private fun updateViewPosition(xDelta: Int, yDelta: Int) {
         val root = overlayRoot ?: return
         if (windowManager == null) return
-        // The card was placed against the pill where it was; moving the pill leaves it behind.
+        // The card is placed against the pill; it would be left behind.
         closeDetails()
         if (!dragging) {
             // Re-read once per drag, in case the screen changed since the last placement.
@@ -429,10 +442,23 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
 
         try {
-            windowManager?.updateViewLayout(overlayRoot, layoutParams)
+            hostWindowManager?.updateViewLayout(overlayRoot, layoutParams)
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    /** Full display size in pixels: the overlay windows are laid out in screen coordinates. */
+    @Suppress("DEPRECATION")
+    private fun displaySizePx(): android.graphics.Point {
+        val wm = windowManager ?: return android.graphics.Point(Int.MAX_VALUE, Int.MAX_VALUE)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            return android.graphics.Point(bounds.width(), bounds.height())
+        }
+        val metrics = android.util.DisplayMetrics()
+        wm.defaultDisplay.getRealMetrics(metrics)
+        return android.graphics.Point(metrics.widthPixels, metrics.heightPixels)
     }
 
     private fun statusBarHeightPx(): Int {
@@ -483,10 +509,77 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
 
         serviceScope.launch {
-            settingsRepository.isDynamicIslandEnabled.collectLatest { isIsland ->
-                dynamicIslandEnabled = isIsland
+            combine(
+                settingsRepository.isDynamicIslandEnabled,
+                settingsRepository.tapShowsDetails,
+                settingsRepository.isAboveStatusBar,
+                FloatingAccessibilityService.windowManager,
+            ) { island, tapShowsDetails, aboveStatusBar, accessibilityWm ->
+                // "Over the status bar" is there to open the details card from the status bar.
+                val wanted = tapShowsDetails && aboveStatusBar
+                FloatingAccessibilityService.setAvailable(this@FloatingGlucoseService, wanted)
+                island to (if (wanted && accessibilityWm != null) accessibilityWm else windowManager)
+            }.distinctUntilChanged().collect { (island, host) ->
+                dynamicIslandEnabled = island
+                attachToHost(host)
                 applyOverlayPlacement()
             }
+        }
+    }
+
+    /**
+     * Attaches the pill through [host]: FloatingAccessibilityService's
+     * WindowManager to draw it over the status bar (app overlays sit under the
+     * status bar window, which takes every touch in its strip), else the app's.
+     */
+    private fun attachToHost(host: WindowManager?) {
+        val root = overlayRoot ?: return
+        val app = windowManager ?: return
+        if (host == null || host === hostWindowManager) return
+        closeDetails()
+        hostWindowManager?.let { old ->
+            try {
+                old.removeViewImmediate(root)
+            } catch (e: Exception) {
+                // Not attached; nothing to remove.
+            }
+        }
+        hostWindowManager = null
+        if (!addOverlay(host, root) && host !== app) addOverlay(app, root)
+        updateLockScreenVisibility()
+    }
+
+    private fun addOverlay(host: WindowManager, root: View): Boolean {
+        layoutParams.type = if (host === windowManager) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        // addView stamps the host's window token into the params; clear the previous host's.
+        layoutParams.token = null
+        return try {
+            host.addView(root, layoutParams)
+            hostWindowManager = host
+            root.requestApplyInsets()
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    /** An accessibility overlay also draws over the lock screen; hide the pill there. */
+    private fun updateLockScreenVisibility() {
+        val root = overlayRoot ?: return
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val overStatusBar = layoutParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        root.visibility = if (overStatusBar && keyguard.isKeyguardLocked) View.GONE else View.VISIBLE
+    }
+
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) closeDetails()
+            updateLockScreenVisibility()
         }
     }
 
@@ -551,6 +644,10 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         )
     }
 
+    /** The edge the island is docked to: the cutout's, or the rotation's on a screen without one. */
+    private fun currentIslandEdge(): CutoutEdge =
+        cutoutData.value.edge.takeIf { it != CutoutEdge.NONE } ?: resolveIslandEdge()
+
     @Suppress("DEPRECATION")
     private fun resolveIslandEdge(anchorView: View? = composeView): CutoutEdge =
         islandEdge(anchorView?.display?.rotation ?: windowManager?.defaultDisplay?.rotation)
@@ -572,8 +669,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
 
         if (dynamicIslandEnabled) {
-            val islandEdge = cutout.edge.takeIf { it != CutoutEdge.NONE }
-                ?: resolveIslandEdge()
+            val islandEdge = currentIslandEdge()
             // The docked edge is physical, independent of the app's layout direction.
             layoutParams.gravity = when (islandEdge) {
                 CutoutEdge.LEFT -> Gravity.LEFT or Gravity.CENTER_VERTICAL
@@ -591,7 +687,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
 
         try {
-            windowManager?.updateViewLayout(root, layoutParams)
+            hostWindowManager?.updateViewLayout(root, layoutParams)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -632,14 +728,16 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
      * The display below the status bar, in the coordinates the TOP|START overlay
      * window is laid out in. The navigation bar and side cutouts are allowed: the
      * pill may sit there, it just can't leave the screen. The status bar strip is
-     * not: app overlays sit under the status bar window, so every touch there goes
-     * to the status bar and a pill dragged into it could not be grabbed again.
+     * not, unless the pill is an accessibility overlay: app overlays sit under the
+     * status bar window, so every touch there goes to the status bar and a pill
+     * dragged into it could not be grabbed again.
      */
     @Suppress("DEPRECATION")
     private fun currentScreenArea(): OverlayScreenArea? {
         val wm = windowManager ?: return null
         return runCatching {
-            val statusBar = statusBarHeightPx()
+            val overStatusBar = layoutParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            val statusBar = if (overStatusBar) 0 else statusBarHeightPx()
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 val bounds = wm.currentWindowMetrics.bounds
                 OverlayScreenArea(bounds.left, bounds.top + statusBar, bounds.right, bounds.bottom)
@@ -696,6 +794,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenStateReceiver)
         closeDetails()
         // The id is shared with keeprunning's glucose notification; detach it while keeprunning still holds it.
         val held = tk.glucodata.Notify.keeprunningHoldsGlucoseNotification()
@@ -705,7 +804,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         serviceScope.cancel()
         if (overlayRoot != null) {
             try {
-                windowManager?.removeView(overlayRoot)
+                hostWindowManager?.removeView(overlayRoot)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

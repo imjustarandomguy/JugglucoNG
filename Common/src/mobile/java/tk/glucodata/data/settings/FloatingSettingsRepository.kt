@@ -32,6 +32,7 @@ class FloatingSettingsRepository(context: Context) {
         const val KEY_CORNER_RADIUS = "floating_corner_radius" // Float dp
         const val KEY_OPACITY = "floating_opacity" // Float 0..1
         const val KEY_DYNAMIC_ISLAND = "floating_dynamic_island"
+        const val KEY_ABOVE_STATUS_BAR = "floating_above_status_bar" // drawn as an accessibility overlay
         // Absolute distance from the edge when display cutout geometry is unavailable.
         const val KEY_ISLAND_MANUAL_OFFSET = "floating_island_vertical_offset"
         // Signed adjustment from automatic cutout centring.
@@ -69,6 +70,7 @@ class FloatingSettingsRepository(context: Context) {
     val cornerRadius: Flow<Float> = prefFlow(KEY_CORNER_RADIUS, 28f)
     val backgroundOpacity: Flow<Float> = prefFlow(KEY_OPACITY, DEFAULT_BACKGROUND_OPACITY)
     val isDynamicIslandEnabled: Flow<Boolean> = prefFlow(KEY_DYNAMIC_ISLAND, false)
+    val isAboveStatusBar: Flow<Boolean> = prefFlow(KEY_ABOVE_STATUS_BAR, false)
     val islandNudge: Flow<Float> = prefFlow(KEY_ISLAND_NUDGE, DEFAULT_ISLAND_NUDGE)
     val islandManualOffset: Flow<Float> = prefFlow(KEY_ISLAND_MANUAL_OFFSET, DEFAULT_ISLAND_MANUAL_OFFSET)
     val islandGap: Flow<Float> = prefFlow(KEY_ISLAND_GAP, 0f) // 0 implies auto/default
@@ -83,6 +85,7 @@ class FloatingSettingsRepository(context: Context) {
     fun setTapShowsDetails(show: Boolean) = prefs.edit().putBoolean(KEY_TAP_DETAILS, show).apply()
     fun setTransparent(transparent: Boolean) = prefs.edit().putBoolean(KEY_TRANSPARENT, transparent).apply()
     fun setDynamicIslandEnabled(enabled: Boolean) = prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND, enabled).apply()
+    fun setAboveStatusBar(above: Boolean) = prefs.edit().putBoolean(KEY_ABOVE_STATUS_BAR, above).apply()
     fun setIslandNudge(nudge: Float) = prefs.edit().putFloat(KEY_ISLAND_NUDGE, nudge).apply()
     fun setIslandManualOffset(offset: Float) = prefs.edit().putFloat(KEY_ISLAND_MANUAL_OFFSET, offset).apply()
     fun setIslandGap(gap: Float) = prefs.edit().putFloat(KEY_ISLAND_GAP, gap).apply()
