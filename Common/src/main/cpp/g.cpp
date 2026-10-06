@@ -542,6 +542,10 @@ fromjava(healthConnectfromSensorptr)(JNIEnv *env, jclass cl, jlong sensorptr) {
   }
   if (info->managedFamilyCode() == 9u || info->managedFamilyCode() == 5u)
     healthConnectBackfillProgress.begin(hist, start, info->pollcount);
+  else
+    HealthConnectSentSlots::begin(
+        hist->getsensordir(), start, info->pollcount,
+        [hist](int slot) { return hist->hasHealthConnectReading(slot); });
   auto res = start | ((int)info->pollcount << 16);
   LOGGER("healthConnectfromSensorptr=%x\n", res);
   return res;
@@ -559,6 +563,34 @@ extern "C" JNIEXPORT jboolean JNICALL fromjava(healthConnectWritten)(
                ? JNI_TRUE : JNI_FALSE;
   info->healthconnectiter = pos;
   return JNI_TRUE;
+}
+// The next readings that filled slots the export had already passed: the first
+// slot | their number << 16, 0 for none.
+extern "C" JNIEXPORT jint JNICALL
+fromjava(healthConnectLate)(JNIEnv *env, jclass cl, jlong sensorptr) {
+  if (!sensorptr) {
+    return 0;
+  }
+  std::lock_guard<std::recursive_mutex> writing(SensorGlucoseData::pollWriteMutex());
+  auto *hist = reinterpret_cast<SensorGlucoseData *>(sensorptr);
+  if (hist->healthConnectRewinds())
+    return 0;
+  const auto [start, count] = HealthConnectSentSlots::late(
+      hist->getsensordir(), hist->getinfo()->healthconnectiter, 500,
+      [hist](int slot) { return hist->hasHealthConnectReading(slot); });
+  return count ? start | (count << 16) : 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL fromjava(healthConnectLateWritten)(
+    JNIEnv *env, jclass cl, jlong sensorptr, jint start, jint count) {
+  if (!sensorptr) {
+    return JNI_FALSE;
+  }
+  std::lock_guard<std::recursive_mutex> writing(SensorGlucoseData::pollWriteMutex());
+  auto *hist = reinterpret_cast<SensorGlucoseData *>(sensorptr);
+  return HealthConnectSentSlots::written(
+             hist->getsensordir(), start, count, hist->getinfo()->healthconnectiter,
+             [hist](int slot) { return hist->hasHealthConnectReading(slot); })
+             ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT jlong JNICALL fromjava(getSensorStartmsec)(JNIEnv *env,
                                                                 jclass cl,

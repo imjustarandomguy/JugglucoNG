@@ -87,6 +87,28 @@ class HealthConnectExportQueueTests {
         assertEquals(10, cursor)
     }
 
+    @Test fun lateReadingsAreEachSentOnceAndTheRestInAnotherPass() = runBlocking {
+        val late = ArrayDeque(listOf(3 to 2, 8 to 1, 20 to 500, 520 to 40, 600 to 1))
+        val sent = mutableListOf<Pair<Int, Int>>()
+        suspend fun pass() = runHealthConnectLatePass(
+            next = { late.firstOrNull() ?: (0 to 0) },
+            insert = { start, count -> sent += start to count; true },
+            written = { start, _ -> late.removeFirst().first == start },
+        )
+        assertTrue(pass())
+        assertEquals(1, late.size)
+        assertFalse(pass())
+        assertEquals(listOf(3 to 2, 8 to 1, 20 to 500, 520 to 40, 600 to 1), sent)
+    }
+
+    @Test fun aRefusedLateReadingStaysLateAndIsNotTriedAgainAtOnce() = runBlocking {
+        var tries = 0
+        assertFalse(runHealthConnectLatePass({ 3 to 1 }, { _, _ -> tries++; false }, { _, _ -> error("not sent") }))
+        // Nor is one whose sending could not be recorded.
+        assertFalse(runHealthConnectLatePass({ 3 to 1 }, { _, _ -> tries++; true }, { _, _ -> false }))
+        assertEquals(2, tries)
+    }
+
     @Test fun zeroPointerNeverStartsAnExport() = runBlocking {
         var calls = 0
         val queue = HealthConnectExportQueue(CoroutineScope(coroutineContext)) { calls++; false }
