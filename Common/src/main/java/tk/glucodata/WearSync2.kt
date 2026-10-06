@@ -1173,16 +1173,31 @@ object WearSync2 {
             val localOwner = readsLocallyOverride ?: SensorOwnershipRuntime.readsLocally(serial)
             val managedWatchImport = Applic.isWearable &&
                 SensorIdentity.usesNativeDirectStreamShell(serial)
-            if (localOwner && !managedWatchImport) {
-                if (sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
-                if (doLog) Log.i(LOG_ID, "ignored chunk for $serial: this device is reading it (sealedChanged=$sealedChanged)")
-                return
-            }
+            // Any other device reading the sensor itself takes from the other only
+            // the readings it missed: when both read it (a G7) they are the same
+            // readings, and its own must never be replaced, nor stored again in
+            // Room. Not a Libre 2: its polls are not minute slots, and filling
+            // them moves its BLE cursor (below).
+            val alreadyHave = if (localOwner && !managedWatchImport) {
+                val filled = if (isLibre2NativeSensor(serial)) null else runCatching {
+                    Natives.streamSlotsFilled(LongArray(count) { buf.getLong(triplesStart + it * 16) }, serial)
+                }.getOrNull()
+                filled ?: run {
+                    if (sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
+                    if (doLog) Log.i(LOG_ID, "ignored chunk for $serial: this device is reading it (sealedChanged=$sealedChanged)")
+                    return
+                }
+            } else null
             // Libre 2's Abbott BLE IDs are not elapsed minutes. Importing
             // minute-derived IDs into its phone polls advances the live BLE
             // cursor and rejects real readings when ownership returns.
             // The phone keeps synced data in Room; Wear needs native history.
             val mirrorNative = Applic.isWearable || !isLibre2NativeSensor(serial)
+            // Taken before storing: a reading filled in behind this device's own
+            // newest is history, not the current value.
+            val localNewestMs = if (localOwner) {
+                runCatching { Natives.lastglucosetime() }.getOrDefault(Long.MAX_VALUE)
+            } else 0L
             var written = 0
             val stamps = LongArray(count)
             val values = FloatArray(count)
@@ -1193,7 +1208,7 @@ object WearSync2 {
                 val t = buf.long
                 val auto10 = buf.int
                 val raw10 = buf.int
-                if (t <= 0L || auto10 <= 0) continue
+                if (t <= 0L || auto10 <= 0 || alreadyHave?.get(i) == true) continue
                 val rawMgdl = if (raw10 > 0) raw10 / 10f else 0f
                 // Native multiplies its glucose argument by 10. Raw is plain mg/dL.
                 nativeSecs[written] = t
@@ -1239,18 +1254,20 @@ object WearSync2 {
                     values.copyOf(written),
                     raws.copyOf(written),
                 )
-                HistorySyncAccess.storeCurrentReadingAsync(
-                    stamps[newest],
-                    values[newest],
-                    raws[newest],
-                    0f,
-                    serial,
-                )
-                emitExchangeOutputsForSyncedReading(
-                    serial,
-                    stamps[newest],
-                    values[newest],
-                )
+                if (stamps[newest] > localNewestMs) {
+                    HistorySyncAccess.storeCurrentReadingAsync(
+                        stamps[newest],
+                        values[newest],
+                        raws[newest],
+                        0f,
+                        serial,
+                    )
+                    emitExchangeOutputsForSyncedReading(
+                        serial,
+                        stamps[newest],
+                        values[newest],
+                    )
+                }
                 // Local BLE writers wake the native Nightscout uploader directly;
                 // watch-synced readings bypass them, so wake after writing native points.
                 if (nativeStored > 0) {
@@ -1272,7 +1289,10 @@ object WearSync2 {
                 if (!localOwner && !repair) WearSensorSelectionSync.alignCurrentSensor(fallback = serial)
             }
             if ((!repair && written > 0) || nativeStored > 0 || sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
-            if (doLog) Log.i(LOG_ID, "ingested $written/$count triples for $serial final=$final")
+            if (doLog) {
+                val scope = if (alreadyHave != null) " (missing only)" else ""
+                Log.i(LOG_ID, "ingested $written/$count triples for $serial final=$final$scope")
+            }
         }.onFailure { Log.stack(LOG_ID, "onChunk", it) }
     }
 
