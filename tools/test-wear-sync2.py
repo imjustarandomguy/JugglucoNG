@@ -264,6 +264,7 @@ object CalibrationAccess {
     fun shouldHideInitialWhenCalibrated() = true
     fun shouldOverwriteSensorValues() = false
     fun tuningForMode(raw: Boolean) = CalibrationTuning.DEFAULT.copy(applyToPast = raw)
+    fun isEnabledForMode(raw: Boolean, serial: String?) = true
 }
 object WearSealedDisplayStore {
     data class Entry(val displayMgdl: Float, val viewMode: Int)
