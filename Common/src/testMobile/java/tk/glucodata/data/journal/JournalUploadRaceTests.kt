@@ -522,7 +522,9 @@ class FakeNightscout {
         if (refuseDeletes) return refuse(403, "Missing permission api:treatments:delete")
         val v3 = "/api/v3/" in url
         val removed = documents.removeAll { (v3 && it.optString("identifier") == id) || it.optString("_id") == id }
-        return if (removed || !v3) 200 else 404
+        if (v3 && !removed) return refuse(404, "Not found")
+        lastBody = "{}"
+        return 200
     }
 
     private fun serveV1(input: InputStream, output: java.io.OutputStream) {
