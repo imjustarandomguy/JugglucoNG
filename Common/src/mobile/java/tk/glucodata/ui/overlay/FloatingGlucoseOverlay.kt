@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
@@ -65,12 +66,14 @@ import kotlin.math.roundToInt
 import tk.glucodata.data.settings.FloatingSettingsRepository
 import tk.glucodata.ui.theme.MainFontFile
 import tk.glucodata.ui.GlucosePoint
+import tk.glucodata.ui.GlucosePaletteState
 import tk.glucodata.ui.components.TrendIndicator
 import tk.glucodata.logic.TrendEngine
 import tk.glucodata.data.calibration.CalibrationManager
 import tk.glucodata.ui.getDisplayValues
 import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.DisplayDataState
+import tk.glucodata.GlucoseValueTone
 import tk.glucodata.Natives
 import tk.glucodata.Notify
 import tk.glucodata.SensorIdentity
@@ -121,6 +124,7 @@ internal fun FloatingGlucoseOverlay(
     val showArrow by repository.showArrow.collectAsState(initial = true)
     val cornerRadius by repository.cornerRadius.collectAsState(initial = 28f)
     val opacity by repository.backgroundOpacity.collectAsState(initial = FloatingSettingsRepository.DEFAULT_BACKGROUND_OPACITY)
+    val valueRangeColors by repository.valueRangeColors.collectAsState(initial = false)
     val isDynamicIsland by repository.isDynamicIslandEnabled.collectAsState(initial = false)
     val islandNudge by repository.islandNudge.collectAsState(initial = FloatingSettingsRepository.DEFAULT_ISLAND_NUDGE)
     val islandManualOffset by repository.islandManualOffset.collectAsState(initial = FloatingSettingsRepository.DEFAULT_ISLAND_MANUAL_OFFSET)
@@ -233,9 +237,10 @@ internal fun FloatingGlucoseOverlay(
     } else {
         70.dp
     }
+    val isDarkTheme = isSystemInDarkTheme()
     val style = rememberFloatingOverlayStyle(
         isTransparent = isTransparent,
-        darkBackdrop = isSystemInDarkTheme(),
+        darkBackdrop = isDarkTheme,
         fontSource = fontSource,
         fontSize = fontSize,
         fontWeightSetting = fontWeightSetting,
@@ -300,10 +305,9 @@ internal fun FloatingGlucoseOverlay(
         }
     }
 
-    val content = if (displayPoint != null) {
-        val point = displayPoint
+    val displayValues = displayPoint?.let { point ->
         val unit = if (unitInt == 1) "mmol/L" else "mg/dL"
-        val dvs = currentSnapshot?.displayValues ?: run {
+        currentSnapshot?.displayValues ?: run {
             val isRawModeForCal = viewMode == 1 || viewMode == 3
             val hasCalibration = !CalibrationManager.shouldOverwriteSensorValues() &&
                 CalibrationManager.hasActiveCalibration(isRawModeForCal)
@@ -317,11 +321,41 @@ internal fun FloatingGlucoseOverlay(
             } else null
             getDisplayValues(point, viewMode, unit, calibratedValue)
         }
-        val secondaryText = dvs.secondaryStr ?: SecondarySensorDisplay.fallback(
-            dvs, currentSensorId, peerReadings, freshnessNow
+    }
+
+    // Range colours (the app-wide setting) only while the reading is current.
+    // A filled pill is dark in either theme, so it takes the dark-theme shades.
+    val paletteRevision = GlucosePaletteState.revision
+    val primaryValue = displayValues?.primaryValue
+    val finalTextColor = style.textColor
+    val valueColor = if (primaryValue == null || !valueRangeColors) {
+        finalTextColor
+    } else {
+        remember(primaryValue, isTransparent, isDarkTheme, unitInt, finalTextColor, refreshRevision, paletteRevision) {
+            Color(
+                GlucoseValueTone.valueColorArgb(
+                    value = primaryValue,
+                    isDark = !isTransparent || isDarkTheme,
+                    isMmol = unitInt == 1,
+                    targetLow = Natives.targetlow(),
+                    targetHigh = Natives.targethigh(),
+                    veryLowThreshold = Natives.alarmverylow(),
+                    veryHighThreshold = Natives.alarmveryhigh(),
+                    fallbackArgb = finalTextColor.toArgb(),
+                    enabled = true,
+                )
+            )
+        }
+    }
+    val secondaryValueColor = finalTextColor.copy(alpha = 0.7f)
+    val pillStyle = style.copy(textColor = valueColor)
+
+    val content = if (displayValues != null) {
+        val secondaryText = displayValues.secondaryStr ?: SecondarySensorDisplay.fallback(
+            displayValues, currentSensorId, peerReadings, freshnessNow
         )?.primaryStr ?: tk.glucodata.NotificationMultiSensorSource.UNAVAILABLE_VALUE.takeIf { peerReadings.isNotEmpty() }
         FloatingOverlayContent(
-            primary = dvs.primaryStr,
+            primary = displayValues.primaryStr,
             secondary = secondaryText?.takeIf { showSecondary && it.isNotEmpty() },
             delta = overlayDeltaText(readings, showDelta, requestedSensorId, deltaIntervalMinutes, freshnessNow)
                 .takeIf { it.isNotEmpty() },
@@ -356,11 +390,12 @@ internal fun FloatingGlucoseOverlay(
                 order = layoutOrder,
                 mode = if (isVerticalIsland) FloatingOverlayMode.ISLAND_COLUMN else FloatingOverlayMode.ISLAND_ROW,
                 gap = if (cutoutData.anchor != null) maxOf(finalGap, cutoutSize) else finalGap,
-                style = style,
+                style = pillStyle,
                 content = content,
                 modifier = pillModifier,
                 stackLimit = cutoutData.barHeight.takeIf { cutoutEdge == CutoutEdge.TOP && it > 0.dp } ?: Dp.Unspecified,
                 anchor = cutoutData.anchor,
+                secondaryTextColor = secondaryValueColor,
                 backgroundModifier = Modifier.clip(style.shape).indication(overlayInteractionSource, overlayIndication),
             )
         }
@@ -369,7 +404,7 @@ internal fun FloatingGlucoseOverlay(
             order = layoutOrder,
             mode = FloatingOverlayMode.PILL,
             gap = 0.dp,
-            style = style,
+            style = pillStyle,
             content = content,
             modifier = Modifier
                 .wrapContentSize()
@@ -381,6 +416,7 @@ internal fun FloatingGlucoseOverlay(
                     // No long press: holding the free pill is how a drag starts.
                     onClick = onPillTap,
                 ),
+            secondaryTextColor = secondaryValueColor,
         )
     }
 }
@@ -505,6 +541,7 @@ internal fun FloatingOverlayBody(
     modifier: Modifier = Modifier,
     stackLimit: Dp = Dp.Unspecified,
     anchor: FloatingIsland.CutoutAnchor? = null,
+    secondaryTextColor: Color = style.textColor.copy(alpha = 0.7f),
     backgroundModifier: Modifier = Modifier,
 ) {
     val fontSize = style.fontSize
@@ -540,14 +577,18 @@ internal fun FloatingOverlayBody(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(sideIslandSplitPadding)
             ) {
-                blocks(items).forEach { FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing) }
+                blocks(items).forEach {
+                    FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing, secondaryTextColor)
+                }
             }
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(inlineSpacing)
             ) {
-                blocks(items).forEach { FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing) }
+                blocks(items).forEach {
+                    FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing, secondaryTextColor)
+                }
             }
         }
     }
@@ -625,6 +666,7 @@ private fun FloatingLayoutBlockContent(
     content: FloatingOverlayContent,
     stackLimit: Dp,
     inlineSpacing: Dp,
+    secondaryColor: Color,
 ) {
     val fontSize = style.fontSize
     val secondaryFontSize = if (stacked) fontSize * 0.58f else fontSize * 0.7f
@@ -641,7 +683,6 @@ private fun FloatingLayoutBlockContent(
             textAlign = align
         )
     }
-    val secondaryColor = style.textColor.copy(alpha = 0.7f)
     val secondaryReading: @Composable (String, TextAlign) -> Unit = { value, align ->
         val peerTrend = content.trend.takeIf { content.trendForSecondary }
         if (peerTrend == null) {
