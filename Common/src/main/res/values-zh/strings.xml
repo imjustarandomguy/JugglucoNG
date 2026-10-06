@@ -3987,4 +3987,6 @@
     <string name="health_connect_import_resting_heart_rate_desc">显示静息心率标记和血压脉搏</string>
     <string name="health_connect_resting_heart_rate_permission_needed">请在 Health Connect 中允许读取静息心率</string>
     <string name="resting_heart_rate_tooltip_value">静息 %1$d bpm</string>
+    <string name="floating_tap_details">点按显示详情</string>
+    <string name="floating_tap_details_desc">点按显示图表和详情，长按打开应用</string>
 </resources>

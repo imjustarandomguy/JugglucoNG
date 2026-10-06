@@ -3956,4 +3956,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Показывать маркеры пульса в покое и пульс с тонометра</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Разрешите доступ к пульсу в покое в Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">В покое %1$d уд/мин</string>
+    <string name="floating_tap_details">Подробности по нажатию</string>
+    <string name="floating_tap_details_desc">Нажатие показывает график и подробности, долгое нажатие открывает приложение</string>
 </resources>

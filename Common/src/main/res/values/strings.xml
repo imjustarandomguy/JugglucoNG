@@ -4153,4 +4153,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Show resting heart rate markers and blood pressure pulse</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Allow resting heart rate access in Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Resting %1$d bpm</string>
+    <string name="floating_tap_details">Details on tap</string>
+    <string name="floating_tap_details_desc">Tap shows the chart and details; long press opens the app</string>
 </resources>

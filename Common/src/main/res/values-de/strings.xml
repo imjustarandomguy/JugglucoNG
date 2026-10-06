@@ -3938,4 +3938,6 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="health_connect_import_resting_heart_rate_desc">Ruhepuls-Marker und Blutdruck-Puls anzeigen</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Ruhepuls-Zugriff in Health Connect erlauben</string>
     <string name="resting_heart_rate_tooltip_value">Ruhepuls %1$d bpm</string>
+    <string name="floating_tap_details">Details beim Antippen</string>
+    <string name="floating_tap_details_desc">Antippen zeigt Diagramm und Details, langes Drücken öffnet die App</string>
 </resources>
