@@ -9,6 +9,7 @@ import tk.glucodata.drivers.ManagedSensorRuntime
 object SensorIdentity {
     private const val NULL_SENTINEL = "\u0000"
     private const val UNKNOWN_SENSOR_SENTINEL = "?"
+    private const val NATIVE_PREFIX_LENGTH = 5
     private val nativeCanonicalCache = ConcurrentHashMap<String, String>()
     // raw id -> resolved app (canonical) sensor id. resolveAppSensorId iterates every driver's
     // identity adapter (each hitting SharedPreferences + regex), so it is far too costly to run
@@ -82,6 +83,31 @@ object SensorIdentity {
             return null
         }
         return canonical.takeLast(11)
+    }
+
+    /**
+     * The native record named after [sensorId]'s short alias (the name minus its
+     * five-character prefix, see sensoren.hpp shortsensorname_view), or null.
+     * Native resolves an alias to a full-named record but not the reverse, so a
+     * record created under the alias has to be looked up explicitly.
+     */
+    @JvmStatic
+    fun shortNamedNativeRecord(sensorId: String?): String? {
+        if (runCatching { isManagedCanonicalSensorId(sensorId) }.getOrDefault(false)) return null
+        return shortNamedRecord(sensorId) { alias ->
+            runCatching { Natives.resolveFullSensorName(alias) }.getOrNull()
+        }
+    }
+
+    /** [shortNamedNativeRecord] with the native lookup passed in. */
+    internal fun shortNamedRecord(sensorId: String?, fullNameOf: (String) -> String?): String? {
+        val raw = normalized(sensorId) ?: return null
+        // "X-" names have no alias; "SIBI:" and the like are managed ids.
+        if (raw.length <= 11 || raw.startsWith("X-") || raw.contains(':')) return null
+        val alias = raw.substring(NATIVE_PREFIX_LENGTH)
+        // Only a record named after the alias itself: one named by the full
+        // name answers to the alias too, and that one is [raw]'s own.
+        return fullNameOf(alias)?.trim()?.takeIf { it.equals(alias, ignoreCase = true) }
     }
 
     @JvmStatic

@@ -1983,6 +1983,8 @@ public class SensorBluetooth {
         ;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
         }
+        // A scan may have added a sensor: drop identity lookups cached as unknown before its record existed.
+        SensorIdentity.invalidateCaches();
         // blueone is null until BLE init completes; callers include Compose
         // view models built at first frame and the wear handoff receiver, so
         // this must never throw.

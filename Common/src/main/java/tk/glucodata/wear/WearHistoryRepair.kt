@@ -36,6 +36,12 @@ internal object WearHistoryRepair {
             return offered.filter { it in window && it >= floor && it !in present }.toSet()
         }
 
+        /** The same exchange with each sensor under the name [nameOf] gives it. */
+        fun renamed(nameOf: (String) -> String): Exchange = copy(
+            stamps = stamps.mapKeys { (serial, _) -> nameOf(serial) },
+            firstWritable = firstWritable.mapKeys { (serial, _) -> nameOf(serial) },
+        )
+
         fun isStored(read: (String, Window) -> Set<Long>): Boolean =
             stamps.all { (serial, expected) -> read(serial, window).containsAll(expected) }
     }

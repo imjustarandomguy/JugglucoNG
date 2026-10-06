@@ -409,7 +409,7 @@ object WearSync2 {
     private fun repairSerials(window: WearHistoryRepair.Window): List<String> =
         (Natives.wearHistorySensors(window.start, window.end).orEmpty().toList() + serveSerials())
             .filter { SensorIdentity.isUsableSensorId(it) }
-            .map { SensorIdentity.canonicalSensorId(it) ?: it }
+            .map { existingSensorNameFor(it) ?: it }
             .distinctBy { it.lowercase() }
             .filterNot(::isAiDexForRepair)
             .filterNot(::isRemovedForRepair)
@@ -423,7 +423,9 @@ object WearSync2 {
         shouldIgnoreRemovedSensor(serial) ||
             Natives.sensorRemovedByFullName(Natives.resolveFullSensorName(serial) ?: serial)
 
-    private fun serveRepair(nodeId: String, request: WearHistoryRepair.Exchange) {
+    private fun serveRepair(nodeId: String, received: WearHistoryRepair.Exchange) {
+        // The watch may hold a sensor under its short alias.
+        val request = received.renamed { existingSensorNameFor(it) ?: it }
         val now = System.currentTimeMillis() / 1000L
         if (!wearCompanionEnabled() || request.window.start < sanitizeFrom(0L) || request.window.end > now) return
         val reply = RepairReply(nodeId, request)
@@ -794,9 +796,20 @@ object WearSync2 {
     }
 
 
-    /** Canonical storage name, so an alias cannot create a parallel record. */
-    private fun existingSensorNameFor(serial: String): String? =
-        SensorIdentity.canonicalSensorId(serial)
+    /**
+     * Canonical storage name, so an alias cannot create a parallel record. A
+     * record made under the sensor's short alias is used when it exists, unless
+     * the screens show the full-named one.
+     */
+    private fun existingSensorNameFor(serial: String): String? {
+        val canonical = SensorIdentity.canonicalSensorId(serial) ?: return null
+        val alias = SensorIdentity.shortNamedNativeRecord(canonical) ?: return canonical
+        val shown = runCatching { WearSensorSelectionSync.primary() }.getOrNull()
+            ?.let { WearSensorSelectionSync.localName(it) }
+        val showsOne = shown != null &&
+            (shown.equals(canonical, ignoreCase = true) || shown.equals(alias, ignoreCase = true))
+        return if (showsOne) shown else alias
+    }
 
     private fun sendCalibration(serial: String, nodeId: String? = null): Boolean {
         // Never publish "no calibration" off the back of a failed load: the watch
@@ -1051,6 +1064,7 @@ object WearSync2 {
         }
         // A phone with an earlier repair implementation may still offer AiDex.
         val offered = receipt.copy(stamps = receipt.stamps.filterKeys { !isAiDexForRepair(it) })
+            .renamed { existingSensorNameFor(it) ?: it }
         if (!offered.isStored(::storedStamps)) {
             if (doLog) Log.i(LOG_ID, "history repair receipt still has missing samples")
             return
@@ -1221,6 +1235,7 @@ object WearSync2 {
             var nativeStored = 0
             if (written > 0 && mirrorNative) {
                 val sourceOrigin = if (Applic.isWearable) peerShellOrigin(trailers.sourceOrigin, nativeSecs[0]) else 0L
+                val isNew = runCatching { Natives.getSensorIndex(serial) < 0 }.getOrDefault(false)
                 nativeStored = Natives.importWearGlucoseStreamBatchWithRawTemp(
                     nativeSecs.copyOf(written),
                     nativeValues.copyOf(written),
@@ -1231,6 +1246,8 @@ object WearSync2 {
                     sourceOrigin,
                     repair,
                 )
+                // Lookups made before this record existed were cached as unknown.
+                if (isNew && nativeStored > 0) SensorIdentity.invalidateCaches()
                 if (doLog) Log.i(LOG_ID, "native stored $nativeStored/$written for $serial managedWatchImport=$managedWatchImport")
             }
             // The phone reads its history from Room and never looks at native,
