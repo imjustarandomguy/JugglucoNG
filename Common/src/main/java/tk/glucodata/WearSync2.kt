@@ -918,7 +918,8 @@ object WearSync2 {
         executor.execute {
             runCatching {
                 val nowSec = System.currentTimeMillis() / 1000L
-                val lastSec = runCatching { Natives.lastglucosetime() }.getOrDefault(0L)
+                // lastglucosetime is in milliseconds.
+                val lastSec = runCatching { Natives.lastglucosetime() / 1000L }.getOrDefault(0L)
                 val fromSec = incrementalFromSec(nowSec, lastSec, deep)
                 val buf = ByteBuffer.allocate(10)
                 buf.put(VERSION.toByte())
