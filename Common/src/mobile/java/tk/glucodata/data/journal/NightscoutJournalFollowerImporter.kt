@@ -16,6 +16,7 @@ import tk.glucodata.data.HistoryDatabase
 object NightscoutJournalFollowerImporter : NightscoutTreatmentImportBridge {
     private const val LOG_ID = "NightscoutJournalFollowerImporter"
     private const val MAX_V1_UPLOAD_ECHOES = 240
+    private const val SOURCE_RECORD_IDS_PER_STATEMENT = 500
 
     // Keep accepted payloads across reads: a refused correction leaves the original visible.
     // The uploader records these only for a concurrent edit after a write without an ID.
@@ -82,10 +83,15 @@ object NightscoutJournalFollowerImporter : NightscoutTreatmentImportBridge {
             .getOwnUploadedNightscoutRemoteIds()
             .mapNotNull { it.trim().takeIf(String::isNotBlank) }
             .toSet()
+        // The same rows once more, as an API v3 read serves those sent over v1.
+        val ownV1Rows = journalDao
+            .getOwnUploadedNightscoutRows()
+            .associate { JournalTreatmentUploader.v1Identifier(it.id) to it.timestamp }
         val sourcePrefix = "nightscout:${sensorId.trim().ifBlank { "unknown" }}"
         var imported = 0
         var deleted = 0
         val context = Applic.app
+        val ownV1Copies = ArrayList<String>()
 
         val treatments = documents.map { it to NightscoutInsulinIdentity.fromTreatment(it) }
         // A failed remote delete can leave multiple revisions visible. Compare both the
@@ -104,6 +110,12 @@ object NightscoutJournalFollowerImporter : NightscoutTreatmentImportBridge {
 
         for ((treatment, identity) in treatments) {
             if (JournalTreatmentTransfer.hasAnyRemoteIdentifier(treatment, ownUploadedRemoteIds)) continue
+            if (JournalTreatmentTransfer.isOwnV1Document(treatment, ownV1Rows)) {
+                // Copies an earlier version received of these documents, not knowing them for
+                // the install's own, are its own rows a second time.
+                ownV1Copies += JournalTreatmentTransfer.sourceRecordIdsForTreatment(treatment, sourcePrefix)
+                continue
+            }
             if (JournalTreatmentTransfer.hasAnyRemoteIdentifier(treatment, pendingDeleteRemoteIds)) continue
             if (identity != null) {
                 if (identity.revision < newestInsulinRevisions.getValue(identity.baseId)) continue
@@ -131,6 +143,10 @@ object NightscoutJournalFollowerImporter : NightscoutTreatmentImportBridge {
             val staleIds = parsed.candidateSourceRecordIds.filterNot { it in importedIds }
             deleted += repository.deleteEntriesBySourceRecordIds(staleIds)
         }
+        // In chunks: a read of 240 documents names five times as many rows, past the 999 bound
+        // variables older SQLite takes in one statement.
+        deleted += ownV1Copies.chunked(SOURCE_RECORD_IDS_PER_STATEMENT)
+            .sumOf { repository.deleteEntriesBySourceRecordIds(it) }
 
         if (imported > 0 || deleted > 0) {
             Log.i(LOG_ID, "Nightscout journal sync imported=$imported deleted=$deleted")
