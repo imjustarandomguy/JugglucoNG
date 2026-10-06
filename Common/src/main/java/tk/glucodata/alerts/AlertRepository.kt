@@ -596,6 +596,11 @@ object AlertRepository {
         // already gone through the phone to get here.
         runCatching { tk.glucodata.WearToggleSync.push() }
         runCatching { tk.glucodata.WearAlertConfigSync.push() }
+        // The very low/high thresholds are also where the colour bands are cut,
+        // and the watch colours by the phone's.
+        if (config.type == AlertType.VERY_LOW || config.type == AlertType.VERY_HIGH) {
+            tk.glucodata.GlucoseColorSync.push()
+        }
     }
     
     private fun saveToPrefs(config: AlertConfig, phoneMarginMgdl: Float? = null) {
