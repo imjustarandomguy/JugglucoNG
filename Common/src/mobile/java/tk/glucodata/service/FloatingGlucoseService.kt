@@ -132,7 +132,6 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             android.content.IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
             },
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -546,7 +545,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
         hostWindowManager = null
         if (!addOverlay(host, root) && host !== app) addOverlay(app, root)
-        updateLockScreenVisibility()
+        updateScreenOffVisibility()
     }
 
     private fun addOverlay(host: WindowManager, root: View): Boolean {
@@ -568,18 +567,21 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         }
     }
 
-    /** An accessibility overlay also draws over the lock screen; hide the pill there. */
-    private fun updateLockScreenVisibility() {
+    /**
+     * An accessibility overlay also draws on the always-on display, where a fixed pill
+     * would burn in; hide it while the screen is off. The lock screen keeps it.
+     */
+    private fun updateScreenOffVisibility() {
         val root = overlayRoot ?: return
-        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val overStatusBar = layoutParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        root.visibility = if (overStatusBar && keyguard.isKeyguardLocked) View.GONE else View.VISIBLE
+        root.visibility = if (overStatusBar && !power.isInteractive) View.GONE else View.VISIBLE
     }
 
     private val screenStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) closeDetails()
-            updateLockScreenVisibility()
+            updateScreenOffVisibility()
         }
     }
 
