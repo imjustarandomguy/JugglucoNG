@@ -54,6 +54,7 @@ inline int getpagesize(void) {
 #include "wearhistoryorigin.hpp"
 #include "wearsyncedprecision.hpp"
 #include "nightscouthistoryprogress.hpp"
+#include "healthconnectsentslots.hpp"
 
 #include "net/backup.hpp"
 #include "net/passhost.hpp"
@@ -2290,6 +2291,16 @@ uint32_t getlastpolltime() const {
       return false;
     return polls[id].id == id && polls[id].g;
   }
+  // A reading the Health Connect export sends when it comes to this slot.
+  bool hasHealthConnectReading(const int slot) const {
+    return slot < pollcount() && validPollIndex(slot) && polls[slot].valid();
+  }
+  // Libre 3 and Ottai records have an ID for each slot, so a late reading moves
+  // their export's cursor back. The other sensors keep HealthConnectSentSlots.
+  bool healthConnectRewinds() const {
+    const unsigned family = getinfo()->managedFamilyCode();
+    return family == 9u || family == 5u;
+  }
   // A Dexcom slot is (sensor seconds)/300, so a reading stored at id was taken
   // in [start+id*300, start+id*300+300); allow some clock drift either side.
   // Readings written at minute indices (#767) do not fit their slot.
@@ -2364,6 +2375,12 @@ uint32_t getlastpolltime() const {
     if (!info || !start || count <= 0)
       return;
     const bool hasWearPrecision = wearSyncedPrecision.openExisting(getsensordir());
+    // A copy the Health Connect export sent from its old slot is not sent again
+    // from its new one; one it had not come to is, even behind the cursor.
+    const int healthCursor = info->healthconnectiter;
+    auto healthSent = HealthConnectSentSlots::open(
+        getsensordir(), healthCursor,
+        [this](int slot) { return hasHealthConnectReading(slot); });
     int moved = 0, dropped = 0, first = -1, end = 0, lowestMoved = count;
     const auto keep = [&first, &end](const int i) {
       end = std::max(end, i + 1);
@@ -2396,6 +2413,7 @@ uint32_t getlastpolltime() const {
         temppolls[slot] = temppolls[i];
         if (hasWearPrecision)
           wearSyncedPrecision.moveSlot(i, slot);
+        healthSent.move(i, slot, healthCursor);
         if (slot < info->pollstart)
           info->pollstart = slot;
         keep(slot);
@@ -2408,12 +2426,18 @@ uint32_t getlastpolltime() const {
       temppolls[i] = 0;
       if (hasWearPrecision)
         wearSyncedPrecision.clearSlot(i);
+      healthSent.set(i, false);
     }
+    healthSent.save(getsensordir());
     if (moved || dropped || end < count)
       LOGGER("repairDexcomMinuteSlots moved=%d dropped=%d count=%d->%d\n", moved,
              dropped, count, end);
-    if (end < count)
+    if (end < count) {
       info->pollcount = end;
+      // Past the end the export would wait for the stream to grow back to it.
+      if (healthCursor > end)
+        info->healthconnectiter = end;
+    }
     if (info->pollstart >= end)
       info->pollstart = std::max(first, 0);
     // A cursor past the end says nothing about what was received: walk it up
@@ -3130,6 +3154,9 @@ void setbackuptime(int ind,uint32_t starttime) {
       info->healthconnectiter = static_cast<uint16_t>(
           std::clamp<int64_t>(moved, 0, UINT16_MAX));
     }
+    // The readings refilled below it were sent from the old window too.
+    if (!healthConnectRewinds())
+      HealthConnectSentSlots::rebased(getsensordir(), info->healthconnectiter);
 
     info->starttime = starttime;
     info->temporaryStreamStart = false;

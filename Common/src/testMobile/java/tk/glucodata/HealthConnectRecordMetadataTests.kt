@@ -18,7 +18,7 @@ class HealthConnectRecordMetadataTests {
         assertNotEquals(first.clientRecordId, replacement.clientRecordId)
     }
 
-    @Test fun otherFamiliesKeepTheirExistingMetadata() {
+    @Test fun aReadingWithoutAPrefixKeepsItsExistingMetadata() {
         val base = Metadata.unknownRecordingMethod()
         assertSame(base, HealthConnectRecordMetadata.forReading(base, null, 1000, 1120, 20))
     }

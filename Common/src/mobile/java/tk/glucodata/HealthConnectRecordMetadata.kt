@@ -3,14 +3,20 @@ package tk.glucodata
 import androidx.health.connect.client.records.metadata.Metadata
 import tk.glucodata.drivers.ManagedSensorUiFamily
 
-/** Idempotent Libre 3 and Ottai replay: one client record per native minute slot. */
+/**
+ * Idempotent replay. Libre 3 and Ottai have one client record per native minute slot. The other
+ * sensors have one per reading, named by its time: a corrected start or a Dexcom slot repair
+ * gives a reading another slot.
+ */
 object HealthConnectRecordMetadata {
+    private const val BY_TIME = "ng:"
+
     /** Pairing removal keeps native history, so it must also keep that history's client IDs. */
-    internal fun prefixForSensor(sensorPtr: Long, sensorName: String, startSeconds: Long): String? =
+    internal fun prefixForSensor(sensorPtr: Long, sensorName: String, startSeconds: Long): String =
         when (Natives.getSensorManagedFamilyFromSensorptr(sensorPtr)) {
             ManagedSensorUiFamily.LIBRE3.nativeCode -> "libre3:$sensorName:$startSeconds:"
             ManagedSensorUiFamily.OTTAI.nativeCode -> "ottai:$sensorName:"
-            else -> null
+            else -> "$BY_TIME$sensorName:"
         }
 
     // Replayed slots must supersede the prior version even after a clock rollback or restart.
@@ -27,7 +33,8 @@ object HealthConnectRecordMetadata {
     @JvmStatic
     fun forReading(base: Metadata, prefix: String?, startSeconds: Long, timeSeconds: Long, version: Long): Metadata {
         if (prefix == null) return base
-        return forSlot(base, prefix, (timeSeconds - startSeconds) / 60L, version)
+        val record = if (prefix.startsWith(BY_TIME)) timeSeconds else (timeSeconds - startSeconds) / 60L
+        return forSlot(base, prefix, record, version)
     }
 
     @JvmStatic

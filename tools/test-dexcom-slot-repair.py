@@ -40,7 +40,7 @@ helpers = '\n'.join(extract(header, s) for s in [
     'bool dexTimeFitsSlot(const int id, const int64_t t) const',
     'bool dexSlotTimeFits(const int id) const', 'int dexSlotFor(const uint32_t tim) const',
     'void repairDexcomMinuteSlots()', 'void consecutivelifecount()',
-    'std::span<const ScanData> getPolldata() const',
+    'std::span<const ScanData> getPolldata() const', 'bool hasHealthConnectReading(const int slot) const',
     'int dexAnchorSlot() const', 'bool takeDexcomPeerAnchor(',
 ])
 # The cursor rewind a writer makes after storing a sample.
@@ -96,6 +96,7 @@ fixture = r'''
 #include <string_view>
 #include <thread>
 #include <vector>
+#include "healthconnectsentslots.hpp"
 #define NOLOG
 constexpr float convfactordL = 180.182f;
 #define LOGGER(...) do{if(false)printf(__VA_ARGS__);}while(0)
@@ -113,10 +114,14 @@ struct WearSyncedPrecision {
     }
 };
 struct RawData { uint16_t raw; };
-struct ScanData { uint32_t t; int32_t id; int32_t g; int32_t tr; float ch; uint32_t gettime() const { return t; } };
+struct ScanData {
+    uint32_t t; int32_t id; int32_t g; int32_t tr; float ch;
+    uint32_t gettime() const { return t; }
+    bool valid() const { return t && g; }
+};
 struct Info {
     uint32_t starttime = 0, pollcount = 0;
-    uint16_t pollstart = 0, lastLifeCountReceived = 0;
+    uint16_t pollstart = 0, lastLifeCountReceived = 0, healthconnectiter = 0;
     struct { uint32_t streamstart, rawstreamstart; bool changedstreamstart = false; } update[8]{};
 };
 struct { struct { int sendnr = 8; } data; auto *getupdatedata() { return &data; } } backupInstance, *backup = &backupInstance;
@@ -126,7 +131,8 @@ struct SensorGlucoseData {
     vector<RawData> rawpolls = vector<RawData>(4000);
     vector<uint16_t> temppolls = vector<uint16_t>(4000);
     mutable WearSyncedPrecision wearSyncedPrecision;
-    string_view getsensordir() const { return ""; }
+    string directory;
+    string_view getsensordir() const { return directory; }
     int getDexMaxSecs() const { return 10 * 86400; }
     int getmaxdexcount() const { return 2880; }
     Info *getinfo() { return &metadata; }
@@ -202,8 +208,25 @@ unique_ptr<SensorGlucoseData> waitsForRepair(Write write) {
     assert(done && d->polls[8].id == 8 && !d->polls[8].g && d->polls[10].g == 105);
     return d;
 }
-int main() {
+int main(int, char **argv) {
     const uint32_t S = 1790000000u;
+    {   // A copy Health Connect was sent from its minute slot is not sent again from its own;
+        // one the export had not come to is, though its own slot is behind the cursor.
+        SensorGlucoseData d; d.metadata.starttime = S;
+        d.directory = string(argv[0]) + "-health";
+        filesystem::create_directories(d.directory);
+        for (int k = 300; k <= 340; ++k) d.driver(k, 200, 110);
+        d.oldMirror(S + 341 * 300 + 80, 91);
+        d.metadata.healthconnectiter = d.pollcount();
+        d.oldMirror(S + 342 * 300 + 80, 92);
+        d.repairDexcomMinuteSlots();
+        assert(d.pollcount() == 343 && d.polls[341].g == 91 && d.polls[342].g == 92);
+        // At the end of the repaired stream, or the readings to come would wait behind it.
+        assert(d.metadata.healthconnectiter == 343);
+        const auto late = HealthConnectSentSlots::late(d.directory, 343, 500,
+            [&](int slot) { return d.hasHealthConnectReading(slot); });
+        assert(late.first == 342 && late.second == 1);
+    }
     {   // A cursor left past the repaired end must not hide a missed slot.
         SensorGlucoseData d; d.metadata.starttime = uint32_t(time(nullptr)) - 369 * 300;
         const uint32_t start = d.metadata.starttime; const int phase = 200;
@@ -467,5 +490,5 @@ with tempfile.TemporaryDirectory(prefix='dexcom-slot-repair-') as directory:
     directory = Path(directory)
     source, binary = directory / 'repair.cpp', directory / 'repair'
     source.write_text(fixture)
-    subprocess.run(shlex.split(os.environ.get('CXX', 'c++')) + ['-std=c++20', '-Wall', '-pthread', str(source), '-o', str(binary)], check=True)
+    subprocess.run(shlex.split(os.environ.get('CXX', 'c++')) + ['-std=c++20', '-Wall', '-pthread', '-I' + str(root / 'Common/src/main/cpp'), str(source), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

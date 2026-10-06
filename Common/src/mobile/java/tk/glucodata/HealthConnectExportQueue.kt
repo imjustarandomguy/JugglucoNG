@@ -70,3 +70,20 @@ internal suspend fun runHealthConnectExportPass(
     }
     return true
 }
+
+/**
+ * Sends the readings that filled slots behind the cursor, each once: the cursor stays where it
+ * is, as everything after it would be sent again. Returns true when another queued pass is
+ * needed for the rest.
+ */
+internal suspend fun runHealthConnectLatePass(
+    next: () -> Pair<Int, Int>,
+    insert: suspend (start: Int, count: Int) -> Boolean,
+    written: (start: Int, count: Int) -> Boolean,
+): Boolean {
+    repeat(4) {
+        val (start, count) = next()
+        if (count == 0 || !insert(start, count) || !written(start, count)) return false
+    }
+    return true
+}

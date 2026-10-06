@@ -90,29 +90,39 @@ class HealthConnection(private val client: HealthConnectClient) {
             val meta = androidx.health.connect.client.records.metadata.Metadata.unknownRecordingMethod(
                 device = Device(TYPE_UNKNOWN, "Libre", sensorName),
             )
-            runHealthConnectExportPass(
+            val insert: suspend (Int, Int) -> Boolean = { start, count ->
+                // Time 0: no poll from start on can be exported (invalid, or past Health Connect's
+                // range). The batch is done with no record, rather than one dated 1970.
+                val first = Natives.streamfromSensorptr(sensorptr, start)
+                val end = start + count
+                // Native scans to the next valid poll. If scanning from end returns
+                // the very same poll, it belongs to a later batch.
+                if ((first and 0xFFFFFFFFL) == 0L ||
+                    ((first ushr 48) > end && first == Natives.streamfromSensorptr(sensorptr, end))
+                ) {
+                    true
+                } else {
+                    val batch = GlucoseList(meta, sensorptr, start, count, stablePrefix, startSeconds, HealthConnectRecordMetadata.exportVersion(stablePrefix))
+                    client.insertRecords(batch).recordIdsList.isNotEmpty()
+                }
+            }
+            val rewound = runHealthConnectExportPass(
                 snapshot = {
                     val range = Natives.healthConnectfromSensorptr(sensorptr)
                     (range and 0xFFFF) to (range ushr 16)
                 },
-                insert = { start, count ->
-                    // Time 0: no poll from start on can be exported (invalid, or past Health Connect's
-                    // range). The batch is done with no record, rather than one dated 1970.
-                    val first = Natives.streamfromSensorptr(sensorptr, start)
-                    val end = start + count
-                    // Native scans to the next valid poll. If scanning from end returns
-                    // the very same poll, it belongs to a later batch.
-                    if ((first and 0xFFFFFFFFL) == 0L ||
-                        ((first ushr 48) > end && first == Natives.streamfromSensorptr(sensorptr, end))
-                    ) {
-                        true
-                    } else {
-                        val batch = GlucoseList(meta, sensorptr, start, count, stablePrefix, startSeconds, HealthConnectRecordMetadata.exportVersion(stablePrefix))
-                        client.insertRecords(batch).recordIdsList.isNotEmpty()
-                    }
-                },
+                insert = insert,
                 acknowledge = { Natives.healthConnectWritten(sensorptr, it) },
             )
+            val moreLate = runHealthConnectLatePass(
+                next = {
+                    val late = Natives.healthConnectLate(sensorptr)
+                    (late and 0xFFFF) to (late ushr 16)
+                },
+                insert = insert,
+                written = { start, count -> Natives.healthConnectLateWritten(sensorptr, start, count) },
+            )
+            rewound || moreLate
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (th: Exception) {

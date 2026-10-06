@@ -44,6 +44,8 @@ class HealthConnectNullSensorptrTests {
             "getHidefromSensorptr",
             "healthConnectfromSensorptr",
             "healthConnectWritten",
+            "healthConnectLate",
+            "healthConnectLateWritten",
         )) {
             val body = nativeBody(jni, name)
             val guard = body.indexOf("if (!sensorptr)")
