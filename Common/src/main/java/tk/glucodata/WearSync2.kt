@@ -58,6 +58,9 @@ object WearSync2 {
     private const val ICAN_LIFECYCLE_TRAILER = 0x49434C31 // ICL1
     private const val TAIL_TRIPLES = 8
     private const val PUSH_THROTTLE_MS = 45_000L
+    // The phone's push for a sensor the watch reads too still goes this often:
+    // it also starts history repair there.
+    private const val BOTH_READ_PUSH_INTERVAL_MS = 30L * 60L * 1000L
     // A sensor runs for weeks; a 24h horizon meant the watch could never show
     // more than the last day no matter how often it synced.
     private const val BACKFILL_HORIZON_SEC = 14L * 24L * 3600L
@@ -82,6 +85,8 @@ object WearSync2 {
     // Only the sync executor touches these.
     private var lastDeepServeMs = 0L
     private var lastDeepAttemptMs = 0L
+    // When the phone last sent the watch readings of a sensor, by its name.
+    private val servedToWatchMs = ConcurrentHashMap<String, Long>()
     private val pendingSealSyncFromSec = AtomicLong(Long.MAX_VALUE)
     private val sealSyncScheduled = AtomicBoolean(false)
     private val liveTailPending = AtomicBoolean(false)
@@ -287,7 +292,7 @@ object WearSync2 {
         }
     }
 
-    /** Handle an incoming request from the watch. */
+    /** Handle an incoming request from the other device. */
     @JvmStatic
     fun onRequest(data: ByteArray?, nodeId: String? = null): Boolean {
         // The optional byte after the start asks for the full horizon even when one went
@@ -441,6 +446,10 @@ object WearSync2 {
         )
     }
 
+    /**
+     * [liveTail]: the push after a reading, skipped for a sensor both devices read,
+     * where it would be stored as nothing; one that misses a reading asks for it.
+     */
     private fun serveSince(
         fromSec: Long, allowTailInterleave: Boolean = false, liveTail: Boolean = false,
     ): Boolean {
@@ -449,6 +458,9 @@ object WearSync2 {
         if (serials.isEmpty()) return true
         var allCompleted = true
         serials.forEach { serial ->
+            if (liveTail && SensorOwnershipRuntime.bothRead(serial) && !pushCarriesMore(serial)) return@forEach
+            // The watch serves only what it reads itself; the rest came from the phone.
+            if (Applic.isWearable && !SensorOwnershipRuntime.readsLocally(serial)) return@forEach
             if (!serveSensorSince(serial, fromSec, allowTailInterleave, liveTail = liveTail)) {
                 allCompleted = false
             }
@@ -456,6 +468,18 @@ object WearSync2 {
         if (!Applic.isWearable) SensorDisplayName.pushIfChanged()
         return allCompleted
     }
+
+    /**
+     * Whether the phone's push of [serial] brings a watch that reads the sensor
+     * itself something its own readings do not: the values the phone froze for
+     * display, or a change of them the watch has not had, and the flag that starts
+     * history repair on a watch that has heard none for a while.
+     */
+    private fun pushCarriesMore(serial: String): Boolean = !Applic.isWearable && (
+        CalibrationAccess.shouldFreezeDisplayedValues() ||
+            pendingSealSyncFromSec.get() != Long.MAX_VALUE ||
+            System.currentTimeMillis() - (servedToWatchMs[serial.lowercase()] ?: 0L) >= BOTH_READ_PUSH_INTERVAL_MS
+        )
 
     private fun serveSensorSince(
         serial: String,
@@ -571,6 +595,7 @@ object WearSync2 {
         if (repair == null) {
             lastServedChunkCount.set(chunks)
             lastServedMs.set(System.currentTimeMillis())
+            if (completed && !Applic.isWearable) servedToWatchMs[serial.lowercase()] = System.currentTimeMillis()
         }
         if (doLog) Log.i(LOG_ID, "served $total triples for $serial since $fromSec completed=$completed")
         return completed
