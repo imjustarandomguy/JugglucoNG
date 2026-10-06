@@ -118,30 +118,17 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         
         // Satisfy Foreground Service requirement immediately
-        startForeground(81431, createForegroundNotification())
-        // That replaced whatever the glucose notification showed on the shared ID.
+        // Same id as the glucose notification, so both services share one; forget what it showed
+        // and repost it over the placeholder.
+        startForeground(tk.glucodata.Notify.GLUCOSE_NOTIFICATION_ID, createForegroundNotification())
         tk.glucodata.Notify.forgetPublishedOngoingContent()
+        tk.glucodata.Notify.showoldglucose()
     }
-    
+
     private fun createForegroundNotification(): android.app.Notification {
-        val channelId = "glucoseNotification"
-        val channelName = "JugglucoNG Service"
-        
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            val chan = android.app.NotificationChannel(channelId, channelName, android.app.NotificationManager.IMPORTANCE_HIGH)
-            chan.lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
-            chan.setShowBadge(true) // Standard behavior
-            chan.description = "Glucose Levels"
-            
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            manager.createNotificationChannel(chan)
-        }
-        
-        val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            android.app.Notification.Builder(this, channelId)
-        } else {
-            android.app.Notification.Builder(this)
-        }
+        // Notify's glucose channel, unchanged: another name here would relabel it in system settings.
+        tk.glucodata.Notify.ensureNotificationChannels(applicationContext)
+        val builder = android.app.Notification.Builder(this, tk.glucodata.Notify.GLUCOSE_CHANNEL_ID)
         
         val prefs = getSharedPreferences("tk.glucodata_preferences", Context.MODE_PRIVATE)
         val hideIcon = prefs.getBoolean("notification_hide_status_icon", false)
@@ -534,6 +521,9 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
     }
 
     override fun onDestroy() {
+        // The id is shared with keeprunning's glucose notification; detach it while keeprunning still holds it.
+        val held = tk.glucodata.Notify.keeprunningHoldsGlucoseNotification()
+        stopForeground(if (held) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
         serviceScope.cancel()
