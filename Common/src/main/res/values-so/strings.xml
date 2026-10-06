@@ -4026,4 +4026,6 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="wear_alarms_all_enabled">Shidan dhammaan digniinaha</string>
     <string name="wear_alarms_some_enabled">%1$d ka mid ah %2$d digniinood</string>
     <string name="wear_alarms_phone_settings_desc">Xuduudaha, jadwallada, iyo digniinaha shidan</string>
+    <string name="floating_tap_details">Faahfaahin marka la taabto</string>
+    <string name="floating_tap_details_desc">Taabashadu waxay muujisaa jaantuska iyo faahfaahinta; taabasho dheer waxay furtaa abka</string>
 </resources>

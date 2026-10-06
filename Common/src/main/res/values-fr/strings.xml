@@ -3848,4 +3848,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Activé pour toutes les alarmes</string>
     <string name="wear_alarms_some_enabled">%1$d sur %2$d alarmes</string>
     <string name="wear_alarms_phone_settings_desc">Seuils, horaires et alertes activées</string>
+    <string name="floating_tap_details">Détails au toucher</string>
+    <string name="floating_tap_details_desc">Un appui affiche le graphique et les détails, un appui long ouvre l\'application</string>
 </resources>

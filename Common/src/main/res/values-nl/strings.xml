@@ -3883,4 +3883,6 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="wear_alarms_all_enabled">Aan voor alle alarmen</string>
     <string name="wear_alarms_some_enabled">%1$d van %2$d alarmen</string>
     <string name="wear_alarms_phone_settings_desc">Drempels, schema\'s en ingeschakelde alarmen</string>
+    <string name="floating_tap_details">Details bij tikken</string>
+    <string name="floating_tap_details_desc">Tikken toont de grafiek en details, lang drukken opent de app</string>
 </resources>

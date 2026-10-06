@@ -3843,4 +3843,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Ativo para todos os alarmes</string>
     <string name="wear_alarms_some_enabled">%1$d de %2$d alarmes</string>
     <string name="wear_alarms_phone_settings_desc">Limiares, horários e alertas ativos</string>
+    <string name="floating_tap_details">Detalhes ao tocar</string>
+    <string name="floating_tap_details_desc">Tocar mostra o gráfico e os detalhes; manter premido abre a app</string>
 </resources>

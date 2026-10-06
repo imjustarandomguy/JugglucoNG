@@ -4003,4 +4003,6 @@
     <string name="wear_alarms_all_enabled">已为所有警报开启</string>
     <string name="wear_alarms_some_enabled">%1$d / %2$d 项警报</string>
     <string name="wear_alarms_phone_settings_desc">阈值、时段和已启用的警报</string>
+    <string name="floating_tap_details">点按显示详情</string>
+    <string name="floating_tap_details_desc">点按显示图表和详情，长按打开应用</string>
 </resources>

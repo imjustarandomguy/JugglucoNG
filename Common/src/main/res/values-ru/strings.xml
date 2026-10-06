@@ -3972,4 +3972,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Включено для всех тревог</string>
     <string name="wear_alarms_some_enabled">%1$d из %2$d тревог</string>
     <string name="wear_alarms_phone_settings_desc">Пороги, расписание и включённые тревоги</string>
+    <string name="floating_tap_details">Подробности по нажатию</string>
+    <string name="floating_tap_details_desc">Нажатие показывает график и подробности, долгое нажатие открывает приложение</string>
 </resources>

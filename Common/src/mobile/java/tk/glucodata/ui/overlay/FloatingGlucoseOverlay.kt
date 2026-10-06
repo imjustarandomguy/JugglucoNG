@@ -13,6 +13,8 @@ import android.graphics.Typeface // Added for Google Sans
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
@@ -75,17 +78,37 @@ import tk.glucodata.MultiSensorSelection
 import tk.glucodata.ui.PeerCurrentReading
 import tk.glucodata.ui.SecondarySensorDisplay
 
+/** Width of the details card; the service places its window by it. */
+internal val FloatingDetailsCardWidth = 260.dp
+
+/** The reading a details card is opened for. */
+data class FloatingDetailsRequest(
+    val point: GlucosePoint,
+    /** Time of the value shown, the one its Δ is counted from. */
+    val shownAt: Long,
+    val sensorId: String?,
+    val isMmol: Boolean,
+    val viewMode: Int,
+    val displayGlucose: Float,
+)
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun FloatingGlucoseOverlay(
     repository: FloatingSettingsRepository,
     historyFlow: Flow<List<GlucosePoint>>,
     onUpdatePosition: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
-    cutoutDataFlow: Flow<CutoutData>
+    cutoutDataFlow: Flow<CutoutData>,
+    /** Opens or closes the details card on a tap ("Details on tap"); otherwise a tap opens the app. */
+    onToggleDetails: ((FloatingDetailsRequest) -> Unit)? = null,
+    /** Opens the app (a tap with "Details on tap" off, or a long press on the island). */
+    onOpenApp: () -> Unit,
 ) {
     val context = LocalContext.current
 
     // Settings State
+    val tapShowsDetails by repository.tapShowsDetails.collectAsState(initial = true)
     val isTransparent by repository.isTransparent.collectAsState(initial = false)
     val showSecondary by repository.showSecondary.collectAsState(initial = false)
     val fontSource by repository.fontSource.collectAsState(initial = "APP")
@@ -257,9 +280,21 @@ internal fun FloatingGlucoseOverlay(
         }
     }
 
-    val launchIntent = remember(context) {
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    val onPillTap: () -> Unit = {
+        val toggle = onToggleDetails?.takeIf { tapShowsDetails }
+        if (toggle != null && glucosePoint != null) {
+            toggle(
+                FloatingDetailsRequest(
+                    point = glucosePoint,
+                    shownAt = currentSnapshot?.timeMillis ?: glucosePoint.timestamp,
+                    sensorId = currentSensorId,
+                    isMmol = unitInt == 1,
+                    viewMode = viewMode,
+                    displayGlucose = currentSnapshot?.displayValues?.primaryValue ?: glucosePoint.value,
+                )
+            )
+        } else {
+            onOpenApp()
         }
     }
 
@@ -294,17 +329,18 @@ internal fun FloatingGlucoseOverlay(
         overlayPeerOnlyContent(currentSensorId, peerReadings, freshnessNow, showArrow, showSecondary)
     }
 
-    // Clip and click the pill itself, never a wrapper around it: the island's offset
-    // wrapper is taller by the offset spacer, so its corner radius clamps differently
-    // from the pill's own Surface and its arc cut into the bottom corners.
-    val pillModifier = Modifier
-        .clip(style.shape)
-        .clickable(
-            interactionSource = overlayInteractionSource,
-            indication = overlayIndication
-        ) { launchIntent?.let { context.startActivity(it) } }
-
     if (isDynamicIsland) {
+        // Clip and click the pill itself, never a wrapper around it: the island's offset
+        // wrapper is taller by the offset spacer, so its corner radius clamps differently
+        // from the pill's own Surface and its arc cut into the bottom corners.
+        val pillModifier = Modifier
+            .clip(style.shape)
+            .combinedClickable(
+                interactionSource = overlayInteractionSource,
+                indication = null,
+                onLongClick = onOpenApp,
+                onClick = onPillTap,
+            )
         CutoutOffsetLayout(
             edge = cutoutEdge,
             centre = cutoutData.centre,
@@ -323,6 +359,7 @@ internal fun FloatingGlucoseOverlay(
                 modifier = pillModifier,
                 stackLimit = cutoutData.barHeight.takeIf { cutoutEdge == CutoutEdge.TOP && it > 0.dp } ?: Dp.Unspecified,
                 anchor = cutoutData.anchor,
+                backgroundModifier = Modifier.clip(style.shape).indication(overlayInteractionSource, overlayIndication),
             )
         }
     } else {
@@ -335,7 +372,13 @@ internal fun FloatingGlucoseOverlay(
             modifier = Modifier
                 .wrapContentSize()
                 .then(dragModifier)
-                .then(pillModifier),
+                .clip(style.shape)
+                .combinedClickable(
+                    interactionSource = overlayInteractionSource,
+                    indication = overlayIndication,
+                    // No long press: holding the free pill is how a drag starts.
+                    onClick = onPillTap,
+                ),
         )
     }
 }
@@ -460,6 +503,7 @@ internal fun FloatingOverlayBody(
     modifier: Modifier = Modifier,
     stackLimit: Dp = Dp.Unspecified,
     anchor: FloatingIsland.CutoutAnchor? = null,
+    backgroundModifier: Modifier = Modifier,
 ) {
     val fontSize = style.fontSize
     val inlineSpacing = (fontSize * 0.35f).coerceIn(4f, 10f).dp
@@ -506,7 +550,7 @@ internal fun FloatingOverlayBody(
         }
     }
     val background: @Composable () -> Unit = {
-        Surface(color = style.background, shape = style.shape, modifier = Modifier.fillMaxSize()) {}
+        Surface(color = style.background, shape = style.shape, modifier = Modifier.fillMaxSize().then(backgroundModifier)) {}
     }
 
     when (mode) {
@@ -720,6 +764,71 @@ private fun DeltaBeneath(
                 top?.place((width - mainWidth) / 2, 0)
                 bottom?.place((width - deltaWidth) / 2, mainHeight)
             }
+        }
+    }
+}
+
+/**
+ * What the glucose notification shows, for the reading on the pill: its time
+ * and age, the Δ, the chart and the IOB/COB line (when the notification shows
+ * one). Tapping it opens the app.
+ */
+@Composable
+fun FloatingDetailsCard(
+    request: FloatingDetailsRequest,
+    isDark: Boolean,
+    onOpenApp: () -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val cardWidth = FloatingDetailsCardWidth
+    val chartHeight = 110.dp
+    val chartWidthPx = with(density) { (cardWidth - 24.dp).roundToPx() }
+    val chartHeightPx = with(density) { chartHeight.roundToPx() }
+    val details by produceState<tk.glucodata.FloatingDetailsSource.Details?>(null, request, isDark) {
+        value = withContext(Dispatchers.IO) {
+            tk.glucodata.FloatingDetailsSource.load(
+                context, request.sensorId, request.isMmol, request.viewMode, request.shownAt,
+                chartWidthPx, chartHeightPx, isDark, request.displayGlucose,
+            )
+        }
+    }
+    val background = (if (isDark) FloatingDetailsPalette.darkSurface else FloatingDetailsPalette.lightSurface).copy(alpha = 0.95f)
+    val textColor = if (isDark) Color.White else FloatingDetailsPalette.lightInk
+    val minutes = ((System.currentTimeMillis() - request.point.timestamp) / 60_000L).coerceAtLeast(0L)
+    val time = remember(request.point.timestamp) {
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(request.point.timestamp))
+    }
+    val header = buildList {
+        add(time)
+        add(context.getString(tk.glucodata.R.string.minutes_short_format, minutes.toInt()))
+        details?.delta?.takeIf { it.isNotEmpty() }?.let { add("Δ $it") }
+    }.joinToString(" · ")
+
+    Surface(
+        color = background,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .width(cardWidth)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpenApp),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(header, color = textColor, fontSize = 14.sp)
+            val chart = details?.chart
+            if (chart != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = chart.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().height(chartHeight),
+                )
+            } else {
+                Spacer(Modifier.fillMaxWidth().height(chartHeight))
+            }
+            details?.iobLine?.let { Text(it, color = textColor.copy(alpha = 0.8f), fontSize = 13.sp) }
         }
     }
 }

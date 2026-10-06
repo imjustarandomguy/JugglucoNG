@@ -3832,4 +3832,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Attivo per tutti gli allarmi</string>
     <string name="wear_alarms_some_enabled">%1$d di %2$d allarmi</string>
     <string name="wear_alarms_phone_settings_desc">Soglie, orari e avvisi attivati</string>
+    <string name="floating_tap_details">Dettagli al tocco</string>
+    <string name="floating_tap_details_desc">Un tocco mostra il grafico e i dettagli, un tocco prolungato apre l\'app</string>
 </resources>
