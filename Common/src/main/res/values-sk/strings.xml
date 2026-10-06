@@ -3982,4 +3982,6 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="health_connect_import_resting_heart_rate_desc">Zobrazovať značky pokojového tepu a pulz z tlakomeru</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Povoľte prístup k pokojovému tepu v Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Pokojový %1$d bpm</string>
+    <string name="status_bar_icon_colored_title">Farebná ikona v stavovom riadku</string>
+    <string name="status_bar_icon_colored_desc">Vykreslí hodnotu v stavovom riadku vo farbe jej rozsahu</string>
 </resources>

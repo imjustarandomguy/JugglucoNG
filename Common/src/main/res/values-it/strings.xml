@@ -3816,4 +3816,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Mostra i marcatori della frequenza a riposo e il polso della pressione</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Consenti la frequenza a riposo in Connessione Salute</string>
     <string name="resting_heart_rate_tooltip_value">A riposo %1$d bpm</string>
+    <string name="status_bar_icon_colored_title">Icona della barra di stato colorata</string>
+    <string name="status_bar_icon_colored_desc">Disegna il valore nella barra di stato con il colore del suo intervallo</string>
 </resources>

@@ -4093,4 +4093,6 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="health_connect_import_resting_heart_rate_desc">Mostrar marcadores de pulso en reposo y pulso de presión arterial</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Permite el acceso a frecuencia en reposo en Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">En reposo %1$d lpm</string>
+    <string name="status_bar_icon_colored_title">Icono de la barra de estado en color</string>
+    <string name="status_bar_icon_colored_desc">Dibuja el valor de la barra de estado en el color de su rango</string>
 </resources>

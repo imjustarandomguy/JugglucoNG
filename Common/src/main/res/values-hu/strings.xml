@@ -3894,4 +3894,6 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="health_connect_import_resting_heart_rate_desc">Nyugalmi pulzusjelzők és vérnyomás-pulzus megjelenítése</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Engedélyezze a nyugalmi pulzus elérését a Health Connectben</string>
     <string name="resting_heart_rate_tooltip_value">Nyugalmi %1$d bpm</string>
+    <string name="status_bar_icon_colored_title">Színes állapotsor-ikon</string>
+    <string name="status_bar_icon_colored_desc">Az állapotsorban lévő érték megjelenítése a tartományának színében</string>
 </resources>

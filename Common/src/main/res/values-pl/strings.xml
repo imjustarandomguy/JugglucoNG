@@ -3886,4 +3886,6 @@
     <string name="health_connect_import_resting_heart_rate_desc">Pokazuj znaczniki tętna spoczynkowego i tętno z ciśnieniomierza</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Zezwól na dostęp do tętna spoczynkowego w Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Spoczynkowe %1$d bpm</string>
+    <string name="status_bar_icon_colored_title">Kolorowa ikona na pasku stanu</string>
+    <string name="status_bar_icon_colored_desc">Rysuje wartość na pasku stanu w kolorze zakresu</string>
 </resources>

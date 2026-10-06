@@ -642,6 +642,8 @@ public class Notify {
         }
     }
 
+    public static final String PREF_STATUS_ICON_COLORED = "notification_status_icon_colored";
+
     private static final String NUMALARM = "MedicationReminder";
     private static final String GLUCOSEALARM = "glucoseAlarm";
     public static final String CHANNEL_LOW = "LOW";
@@ -3960,8 +3962,9 @@ public class Notify {
 
     private void setIcon(Notification.Builder GluNotBuilder, float glvalue, int sensorgen2,
             java.util.List<NotificationChartDrawer.ValueItem> peerValues, boolean primaryUnavailable) {
-        boolean hideIcon = Applic.app.getSharedPreferences("tk.glucodata_preferences", Context.MODE_PRIVATE)
-                .getBoolean("notification_hide_status_icon", false);
+        final android.content.SharedPreferences prefs = Applic.app
+                .getSharedPreferences("tk.glucodata_preferences", Context.MODE_PRIVATE);
+        boolean hideIcon = prefs.getBoolean("notification_hide_status_icon", false);
 
         if (hideIcon) {
             GluNotBuilder.setSmallIcon(R.drawable.transparent_icon);
@@ -3978,11 +3981,26 @@ public class Notify {
         if (makeicon) {
             final String primaryText = primaryUnavailable
                     ? NotificationMultiSensorSource.UNAVAILABLE_VALUE : getglstring(glvalue, sensorgen2);
-            final var icon = icons.getIcon(primaryText, NotificationMultiSensorSource.statusIconPeerTexts(peerValues));
+            final var icon = icons.getIcon(primaryText, NotificationMultiSensorSource.statusIconPeerTexts(peerValues),
+                    primaryUnavailable ? android.graphics.Color.WHITE : statusIconColor(prefs, glvalue));
             GluNotBuilder.setSmallIcon(icon);
         } else {
             var draw = GlucoseDraw.getgludraw(glvalue, sensorgen2);
             GluNotBuilder.setSmallIcon(draw);
+        }
+    }
+
+    /** White, or the value's range colour when the coloured status bar icon is on. */
+    private static int statusIconColor(android.content.SharedPreferences prefs, float glvalue) {
+        try {
+            if (!prefs.getBoolean(PREF_STATUS_ICON_COLORED, false))
+                return android.graphics.Color.WHITE;
+            return GlucoseRangeColors.trafficColorForValue(glvalue,
+                    Natives.targetlow(), Natives.targethigh(),
+                    Natives.alarmverylow(), Natives.alarmveryhigh(),
+                    /* darkTheme */ true, Applic.unit == 1, android.graphics.Color.WHITE);
+        } catch (Throwable th) {
+            return android.graphics.Color.WHITE;
         }
     }
 

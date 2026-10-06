@@ -3880,4 +3880,6 @@
     <string name="health_connect_import_resting_heart_rate_desc">Mostrar marcadores de pulso em repouso e pulso da pressão arterial</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Permita o acesso à frequência em repouso no Conexão Saúde</string>
     <string name="resting_heart_rate_tooltip_value">Repouso %1$d bpm</string>
+    <string name="status_bar_icon_colored_title">Ícone colorido na barra de status</string>
+    <string name="status_bar_icon_colored_desc">Desenha o valor na barra de status com a cor da faixa</string>
 </resources>

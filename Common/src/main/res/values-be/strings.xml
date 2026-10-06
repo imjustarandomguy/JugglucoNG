@@ -3917,4 +3917,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Паказваць маркеры пульсу ў спакоі і пульс з танометра</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Дазвольце доступ да пульсу ў спакоі ў Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">У спакоі %1$d уд/хв</string>
+    <string name="status_bar_icon_colored_title">Каляровы значок у радку стану</string>
+    <string name="status_bar_icon_colored_desc">Маляваць значэнне ў радку стану колерам дыяпазону</string>
 </resources>
