@@ -1172,6 +1172,22 @@ public class Notify {
         return fallbackStatus;
     }
 
+    /**
+     * Like {@link #resolveNotificationStatusText(String, String)}, but hides passive
+     * link states ("Searching for sensors", "Connecting…") while the displayed reading
+     * is younger than {@link #glucosetimeout}, so a sensor that connects only briefly
+     * per reading is not shown as searching between readings.
+     */
+    private static String resolveNotificationStatusText(String activeSensorSerial, String fallbackStatus,
+            long readingTimeMillis) {
+        final String status = resolveNotificationStatusText(activeSensorSerial, fallbackStatus);
+        if (readingTimeMillis > 0L
+                && System.currentTimeMillis() - readingTimeMillis < glucosetimeout
+                && ManagedSensorStatusPolicy.isPassiveSummaryStatus(status))
+            return "";
+        return status;
+    }
+
     private static CurrentDisplaySource.Snapshot resolveNotificationCurrentSnapshot() {
         return resolveNotificationCurrentSnapshot(resolveNotificationSensorSerial());
     }
@@ -4755,7 +4771,9 @@ public class Notify {
         }
 
         final String sensorStatusText = showStatus && !primaryUnavailable
-                ? resolveNotificationStatusText(activeSensorSerial, statusText) : "";
+                ? resolveNotificationStatusText(activeSensorSerial, statusText,
+                        fallbackDisplay != null ? fallbackDisplay.getTimeMillis() : 0L)
+                : "";
 
         // IOB goes before transport status when enabled.
         final var newStatusText = new android.text.SpannableStringBuilder();
