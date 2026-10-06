@@ -4109,4 +4109,6 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="wear_alarms_all_enabled">Activado para todas las alarmas</string>
     <string name="wear_alarms_some_enabled">%1$d de %2$d alarmas</string>
     <string name="wear_alarms_phone_settings_desc">Umbrales, horarios y alertas activadas</string>
+    <string name="status_bar_icon_colored_title">Icono de la barra de estado en color</string>
+    <string name="status_bar_icon_colored_desc">Dibuja el valor de la barra de estado en el color de su rango</string>
 </resources>

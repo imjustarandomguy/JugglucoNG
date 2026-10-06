@@ -3841,4 +3841,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">På för alla larm</string>
     <string name="wear_alarms_some_enabled">%1$d av %2$d larm</string>
     <string name="wear_alarms_phone_settings_desc">Gränsvärden, scheman och aktiverade larm</string>
+    <string name="status_bar_icon_colored_title">Färgad statusfältsikon</string>
+    <string name="status_bar_icon_colored_desc">Ritar värdet i statusfältet i intervallets färg</string>
 </resources>

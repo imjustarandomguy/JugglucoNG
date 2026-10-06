@@ -4170,4 +4170,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">On for all alarms</string>
     <string name="wear_alarms_some_enabled">%1$d of %2$d alarms</string>
     <string name="wear_alarms_phone_settings_desc">Thresholds, schedules, and enabled alerts</string>
+    <string name="status_bar_icon_colored_title">Colored status bar icon</string>
+    <string name="status_bar_icon_colored_desc">Draw the status bar value in its range color</string>
 </resources>

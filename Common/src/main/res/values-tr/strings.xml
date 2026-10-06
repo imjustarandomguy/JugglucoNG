@@ -3868,4 +3868,6 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="wear_alarms_all_enabled">Tüm alarmlar için açık</string>
     <string name="wear_alarms_some_enabled">%2$d alarmdan %1$d tanesi</string>
     <string name="wear_alarms_phone_settings_desc">Eşikler, zamanlamalar ve etkin uyarılar</string>
+    <string name="status_bar_icon_colored_title">Renkli durum çubuğu simgesi</string>
+    <string name="status_bar_icon_colored_desc">Durum çubuğundaki değeri aralık rengiyle çizer</string>
 </resources>
