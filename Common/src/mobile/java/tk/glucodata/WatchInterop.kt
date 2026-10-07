@@ -53,6 +53,16 @@ object WatchInterop {
     internal fun recentWearNodes(): List<WearNodeInfo>? =
         wearNodesPreview?.recent(android.os.SystemClock.elapsedRealtime())
 
+    /**
+     * Who reads the sensor watch [nodeId] was told to read, or the main one when
+     * none was recorded: when phone and watch each last took a reading from it.
+     */
+    internal fun directReadingView(nodeId: String?): DirectReadingView? = runCatching {
+        val serial = nodeId?.takeIf { it.isNotBlank() }?.let(WearRoutingRequest::assignedSensor)
+            ?: SensorIdentity.resolveMainSensor()
+        SensorOwnershipRuntime.directReadingView(serial)
+    }.getOrNull()
+
     data class GarminSnapshot(
         val sdkReady: Boolean,
         val registered: Boolean,

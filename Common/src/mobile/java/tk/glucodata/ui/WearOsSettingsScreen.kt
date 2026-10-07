@@ -47,8 +47,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tk.glucodata.AutoSensorSwitch
 import tk.glucodata.BuildConfig
+import tk.glucodata.DirectReadingText
+import tk.glucodata.DirectReadingView
 import tk.glucodata.MessageSender
 import tk.glucodata.R
+import tk.glucodata.SensorOwnershipRuntime
 import tk.glucodata.WatchInterop
 import tk.glucodata.WatchInterop.WearNodeInfo
 import tk.glucodata.WearProtocol
@@ -76,6 +79,9 @@ internal val WearNodeInfo.sensorStatus: Int
         claimState == WearSensorClaimState.PHONE_OWNS -> R.string.wear_route_via_phone
         else -> R.string.unknown
     }
+
+/** How often the page re-reads who is reading the sensor, for "last N min ago". */
+private const val DIRECT_VIEW_TICK_MS = 30_000L
 
 @Composable
 fun WearOsConfigScreen(navController: NavController) {
@@ -124,6 +130,22 @@ fun WearOsConfigScreen(navController: NavController) {
         }
     }
 
+    // Who reads the sensor itself, from when each device last did. The claim
+    // never expires while both read a G7, so it cannot say the watch stopped.
+    val ownership by SensorOwnershipRuntime.revision.collectAsStateWithLifecycle()
+    val directView by produceState<DirectReadingView?>(null, lifecycle, enabled, selectedId, ownership, refresh) {
+        if (!enabled) {
+            value = null
+            return@produceState
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = withContext(Dispatchers.Default) { WatchInterop.directReadingView(selectedId) }
+                delay(DIRECT_VIEW_TICK_MS)
+            }
+        }
+    }
+
     val node = nodes?.firstOrNull { it.id == selectedId }
     fun runAction(notify: Boolean = false, action: () -> Boolean) {
         if (busy || refreshing) return
@@ -144,7 +166,7 @@ fun WearOsConfigScreen(navController: NavController) {
 
     WearOsContent(
         nodes = nodes, selected = node, peer = reports[selectedId], automatic = automatic,
-        enabled = enabled, busy = busy || refreshing,
+        enabled = enabled, busy = busy || refreshing, directView = directView,
         onBack = { navController.popBackStack() },
         onEnable = if (available) {
             {
@@ -186,6 +208,22 @@ fun WearOsConfigScreen(navController: NavController) {
     )
 }
 
+/** "Phone: …" and "Watch: …", the watch's in the error colour when it should be reading and is not. */
+@Composable
+private fun DirectReadingLines(view: DirectReadingView) {
+    val context = LocalContext.current
+    Text(
+        DirectReadingText.phone(context, view),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        DirectReadingText.watch(context, view),
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (view.watchAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 @Composable
 internal fun WearOsContent(
     nodes: List<WearNodeInfo>?,
@@ -206,6 +244,7 @@ internal fun WearOsContent(
     onEnter: (Boolean) -> Unit,
     applicationId: String = BuildConfig.APPLICATION_ID,
     onEnable: (() -> Unit)? = null,
+    directView: DirectReadingView? = null,
 ) {
     val connected = enabled && selected?.appReachable == true
     val canChange = connected && !busy
@@ -253,9 +292,12 @@ internal fun WearOsContent(
                                     animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                                     label = "directWatchSensorContainer",
                                 )
+                                val readers = directView?.takeIf { direct || it.watch.isReading(it.nowMs) }
                                 SettingsSwitchItem(
                                     title = stringResource(R.string.wear_direct_sensor_on_watch),
-                                    subtitle = selected.sensorStatus.takeUnless { it == R.string.unknown }?.let { stringResource(it) },
+                                    subtitle = selected.sensorStatus.takeUnless { it == R.string.unknown || readers != null }
+                                        ?.let { stringResource(it) },
+                                    supportingContent = readers?.let { { DirectReadingLines(it) } },
                                     checked = direct,
                                     onCheckedChange = onDirect,
                                     enabled = canChange,
