@@ -3924,6 +3924,8 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="resting_heart_rate_tooltip_value">У спокої %1$d уд/хв</string>
     <string name="floating_tap_details">Подробиці за натисканням</string>
     <string name="floating_tap_details_desc">Натискання показує графік і подробиці</string>
+    <string name="floating_next_reading">Час до наступного значення</string>
+    <string name="floating_next_reading_desc">Кільце навколо стрілки тенденції заповнюється до наступного значення</string>
     <string name="floating_above_status_bar">Над рядком стану</string>
     <string name="floating_above_status_bar_desc">Можна натискати й над рядком стану</string>
     <string name="floating_accessibility_service_off">Увімкніть «%1$s» у налаштуваннях спеціальних можливостей</string>
