@@ -2238,6 +2238,7 @@ public class Notify {
                 if (!AlertStateTracker.INSTANCE.shouldTrigger(type, config)) return;
                 if (AlertStateTracker.INSTANCE.onAlertTriggered(type, config)) {
                     syncRetrySession(kind, value, message, glucose, channel, config, true);
+                    tk.glucodata.alerts.AlarmHistory.onFired(kind, value);
                 }
             }
             deliverTriggeredAlert(kind, value, message, glucose, channel);
@@ -2728,6 +2729,7 @@ public class Notify {
     private static int lastalarm = -1;
 
     static void stoplossalarm() {
+        tk.glucodata.alerts.AlarmHistory.onCleared(4, "new-reading-arrived");
         if (lastalarm == 4) {
             lastalarm = -1;
             stopalarm();
@@ -3729,6 +3731,9 @@ public class Notify {
             if (!manual && alertType != null
                     && (WearAlertSync.isSuppressed(kind) || SnoozeManager.INSTANCE.isSnoozed(alertType))) return false;
             if (!manual && alertType != null) AlertStateTracker.INSTANCE.supersedeManualTest(alertType);
+            // Past the gate above: an outage held back by a snooze is offered again at
+            // every check, and has not rung yet.
+            if (!manualTest) tk.glucodata.alerts.AlarmHistory.onFired(kind, Float.NaN);
             presentedStandardAlertKind = kind;
             presentedCustomAlert = false;
             supersedeAlarmWindowFallback();
