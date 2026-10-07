@@ -3161,6 +3161,13 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="alert_feature_off">Vypnuté</string>
     <string name="same_direction_suppression_title">Obdobie ticha po upozornení na trend</string>
     <string name="same_direction_suppression_summary">Pred ďalším upozornením v rovnakom smere</string>
+    <string name="alarm_routing_title">Kde zvonia alarmy</string>
+    <string name="alarm_routing_both">Obe zariadenia</string>
+    <string name="alarm_routing_watch">Hodinky, ak sú pripojené</string>
+    <string name="alarm_routing_phone">Iba telefón</string>
+    <string name="alarm_routing_both_summary">Zvoní telefón aj hodinky.</string>
+    <string name="alarm_routing_watch_summary">Telefón zvoní, len keď sú hodinky mimo dosahu alebo sa nabíjajú.</string>
+    <string name="alarm_routing_phone_summary">Hodinky mlčia; zvoní iba telefón.</string>
     <plurals name="duration_hours">
         <item quantity="one">%1$d hodina</item>
         <item quantity="few">%1$d hodiny</item>

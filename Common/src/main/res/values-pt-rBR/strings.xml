@@ -2891,6 +2891,13 @@
     <string name="alert_feature_off">Desligado</string>
     <string name="same_direction_suppression_title">Período de silêncio após um alerta de tendência</string>
     <string name="same_direction_suppression_summary">Antes do próximo nessa direção</string>
+    <string name="alarm_routing_title">Onde os alarmes tocam</string>
+    <string name="alarm_routing_both">Ambos</string>
+    <string name="alarm_routing_watch">Relógio quando conectado</string>
+    <string name="alarm_routing_phone">Só o celular</string>
+    <string name="alarm_routing_both_summary">O celular e o relógio tocam.</string>
+    <string name="alarm_routing_watch_summary">O celular só toca se o relógio estiver fora de alcance ou carregando.</string>
+    <string name="alarm_routing_phone_summary">O relógio fica em silêncio; só o celular toca.</string>
     <plurals name="duration_hours">
         <item quantity="one">%1$d hora</item>
         <item quantity="other">%1$d horas</item>

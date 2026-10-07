@@ -3173,6 +3173,13 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="alert_feature_off">Desactivado</string>
      <string name="same_direction_suppression_title">Periodo de silencio tras una alerta de tendencia</string>
      <string name="same_direction_suppression_summary">Antes de la siguiente en esa dirección</string>
+    <string name="alarm_routing_title">Dónde suenan las alarmas</string>
+    <string name="alarm_routing_both">Ambos</string>
+    <string name="alarm_routing_watch">Reloj si está conectado</string>
+    <string name="alarm_routing_phone">Solo el teléfono</string>
+    <string name="alarm_routing_both_summary">Suenan el teléfono y el reloj.</string>
+    <string name="alarm_routing_watch_summary">El teléfono solo suena si el reloj está fuera de alcance o cargándose.</string>
+    <string name="alarm_routing_phone_summary">El reloj permanece en silencio; solo suena el teléfono.</string>
      <plurals name="duration_hours">
          <item quantity="one">%1$d hora</item>
          <item quantity="other">%1$d horas</item>
