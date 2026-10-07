@@ -1755,6 +1755,7 @@
     <string name="journal_source_api">Recebido via API</string>
     <string name="journal_source_health_connect">Do Health Connect</string>
     <string name="journal_source_meter">Do glicosímetro</string>
+    <string name="journal_time_locked_nightscout">O horário dos tratamentos do Nightscout não pode ser alterado</string>
     <string name="journal_source_reader">Do leitor Libre</string>
     <string name="journal_note_label">Nota</string>
     <string name="journal_onset_label">Início da ação</string>

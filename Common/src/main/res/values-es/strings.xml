@@ -2373,6 +2373,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="journal_source_api">Recibido vía API</string>
      <string name="journal_source_health_connect">De Health Connect</string>
      <string name="journal_source_meter">Del medidor</string>
+     <string name="journal_time_locked_nightscout">La hora de los tratamientos de Nightscout no se puede cambiar</string>
     <string name="journal_source_reader">Del lector Libre</string>
      <string name="journal_note_label">Nota</string>
      <string name="journal_onset_label">Inicio</string>
