@@ -11,6 +11,7 @@ import tk.glucodata.alerts.AlertType
 import tk.glucodata.alerts.sanitizeAlertDurationSeconds
 import tk.glucodata.alerts.sanitizeExpiryWarningMinutes
 import tk.glucodata.alerts.sanitizeSoundDelaySeconds
+import tk.glucodata.alerts.WatchAlarmStyle
 
 /**
  * Phone → watch mirror for full built-in alert configurations.
@@ -38,6 +39,7 @@ object WearAlertConfigSync {
     private const val GLOBAL_ACK_HIGH_COV = "ackHighCov"
     private const val GLOBAL_DISMISS_ACTION = "dismissAction"
     private const val GLOBAL_ALARM_ROUTING = "alarmRouting"
+    private const val GLOBAL_WATCH_ALARM_STYLE = "watchAlarmStyle"
 
     private const val F_ENABLED = "enabled"
     private const val F_THRESHOLD = "threshold"
@@ -79,6 +81,7 @@ object WearAlertConfigSync {
         val notificationDismissAction: AlertNotificationDismissAction = AlertNotificationDismissAction.DISMISS,
         // From a phone that does not say, or says something unknown here: both devices ring.
         val alarmRouting: AlarmRoutingMode = AlarmRoutingMode.BOTH,
+        val watchAlarmStyle: WatchAlarmStyle = WatchAlarmStyle.SAME_AS_PHONE,
         // Older watches can still apply the known types, but must not acknowledge the whole payload.
         val hasUnsupportedTypes: Boolean = false,
     )
@@ -102,6 +105,7 @@ object WearAlertConfigSync {
                 AlertRepository.loadNotificationDismissAction()
             }.getOrDefault(AlertNotificationDismissAction.DISMISS),
             alarmRouting = runCatching { AlertRepository.loadAlarmRouting() }.getOrDefault(AlarmRoutingMode.BOTH),
+            watchAlarmStyle = runCatching { AlertRepository.loadWatchAlarmStyle() }.getOrDefault(WatchAlarmStyle.SAME_AS_PHONE),
         )
     }
 
@@ -113,6 +117,7 @@ object WearAlertConfigSync {
         append(PREFIX_GLOBAL).append(GLOBAL_ACK_HIGH_COV).append('=').append(snapshot.acknowledgedHighCoverageEnabled).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_DISMISS_ACTION).append('=').append(snapshot.notificationDismissAction.name).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_ALARM_ROUTING).append('=').append(snapshot.alarmRouting.name).append('\n')
+        append(PREFIX_GLOBAL).append(GLOBAL_WATCH_ALARM_STYLE).append('=').append(snapshot.watchAlarmStyle.name).append('\n')
 
         snapshot.configs.forEach { config ->
             val prefix = "$PREFIX_ALERT${config.type.id}:"
@@ -269,6 +274,7 @@ object WearAlertConfigSync {
             acknowledgedHighCoverageEnabled = ackHighCov,
             notificationDismissAction = dismissAction,
             alarmRouting = parseEnum(globals[GLOBAL_ALARM_ROUTING], AlarmRoutingMode.BOTH),
+            watchAlarmStyle = parseEnum(globals[GLOBAL_WATCH_ALARM_STYLE], WatchAlarmStyle.SAME_AS_PHONE),
             hasUnsupportedTypes = perAlert.size != configs.size,
         )
     }
@@ -335,6 +341,7 @@ object WearAlertConfigSync {
                 acknowledgedHighCoverageEnabled = snapshot.acknowledgedHighCoverageEnabled,
                 notificationDismissAction = snapshot.notificationDismissAction,
                 alarmRouting = snapshot.alarmRouting,
+                watchAlarmStyle = snapshot.watchAlarmStyle,
             )
         }.onFailure { Log.stack(LOG_ID, "apply globals", it) }
 

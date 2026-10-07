@@ -3180,6 +3180,15 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="alarm_routing_both_summary">Suenan el teléfono y el reloj.</string>
     <string name="alarm_routing_watch_summary">El teléfono solo suena si el reloj está fuera de alcance o cargándose.</string>
     <string name="alarm_routing_phone_summary">El reloj permanece en silencio; solo suena el teléfono.</string>
+    <string name="watch_alarm_style_title">En el reloj</string>
+    <string name="watch_alarm_style_same">Igual que el teléfono</string>
+    <string name="watch_alarm_style_vibrate">Solo vibración</string>
+    <string name="watch_alarm_style_sound">Sonido y vibración</string>
+    <string name="watch_alarm_style_screen">Solo pantalla</string>
+    <string name="watch_alarm_style_same_summary">El reloj usa el sonido y la vibración de cada alarma.</string>
+    <string name="watch_alarm_style_vibrate_summary">El reloj vibra, sin sonido.</string>
+    <string name="watch_alarm_style_sound_summary">El reloj suena y vibra.</string>
+    <string name="watch_alarm_style_screen_summary">El reloj muestra la alarma, sin sonido ni vibración.</string>
      <plurals name="duration_hours">
          <item quantity="one">%1$d hora</item>
          <item quantity="other">%1$d horas</item>
