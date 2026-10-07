@@ -83,6 +83,22 @@ import tk.glucodata.UiRefreshBus
 import tk.glucodata.ui.PeerCurrentReading
 import tk.glucodata.ui.SecondarySensorDisplay
 
+/**
+ * A stale reading on the pill: its last value stays, dimmed, beside the next-reading
+ * ring's amber; "—" is only for no value at all. Pure, see the tests.
+ */
+internal object FloatingStaleValue {
+    /** Opacity of a stale value against a current one: clearly old, still readable. */
+    const val DIMMED_ALPHA = 0.5f
+
+    /**
+     * The opacity factor for the value, its trend arrow and its secondary value:
+     * [DIMMED_ALPHA] while there is a value and it is [stale], the same flag the
+     * next-reading ring is late by; 1 otherwise.
+     */
+    fun alpha(hasValue: Boolean, stale: Boolean): Float = if (hasValue && stale) DIMMED_ALPHA else 1f
+}
+
 /** Width of the details card; the service places its window by it. */
 internal val FloatingDetailsCardWidth = 260.dp
 
@@ -209,7 +225,7 @@ internal fun FloatingGlucoseOverlay(
 
     // The overlay only recomposes on new data, so once readings stop nothing would
     // ever notice the last one aging out. Re-read the clock until it crosses the
-    // same timeout the widget and dashboard use, then show the no-data state.
+    // same timeout the widget and dashboard use; the reading then stays, dimmed.
     val latestReadingMillis = maxOf(currentSnapshot?.timeMillis ?: 0L, glucosePoint?.timestamp ?: 0L)
     val freshnessNow by produceState(System.currentTimeMillis(), latestReadingMillis, currentSnapshot?.timeMillis, peerReadings) {
         while (true) {
@@ -220,8 +236,9 @@ internal fun FloatingGlucoseOverlay(
             delay(wait)
         }
     }
-    // Every layout (pill, side and top island) reads value and arrow from this.
-    val displayPoint = overlayDisplayPoint(glucosePoint, currentSnapshot?.timeMillis ?: 0L, freshnessNow)
+    // Every layout (pill, side and top island) dims value and arrow by this; the range
+    // colours and the time to the next reading follow it too.
+    val isStale = !overlayReadingIsFresh(glucosePoint, currentSnapshot?.timeMillis ?: 0L, freshnessNow)
 
     // View Mode & Calibration
     val viewData = remember(currentSnapshot, glucosePoint, currentSensorId) {
@@ -335,7 +352,8 @@ internal fun FloatingGlucoseOverlay(
         }
     }
 
-    val displayValues = displayPoint?.let { point ->
+    // A stale reading keeps its value (dimmed below); "—" is only for no reading at all.
+    val displayValues = glucosePoint?.let { point ->
         val unit = if (unitInt == 1) "mmol/L" else "mg/dL"
         currentSnapshot?.displayValues ?: run {
             val isRawModeForCal = viewMode == 1 || viewMode == 3
@@ -381,7 +399,7 @@ internal fun FloatingGlucoseOverlay(
             )
         }
     }
-    val valueColor = if (primaryValue == null || !valueRangeColors) finalTextColor else rangeColor
+    val valueColor = if (isStale || primaryValue == null || !valueRangeColors) finalTextColor else rangeColor
 
     // Time to the next reading: a ring around the trend arrow, in every layout (the free
     // pill and the island, upright or not), so only while the arrow is shown. Late in the
@@ -389,7 +407,7 @@ internal fun FloatingGlucoseOverlay(
     val nextReadingLateColor = remember(isTransparent, isDarkTheme, paletteRevision) {
         Color(tk.glucodata.GlucoseRangeColors.valueBorderline(!isTransparent || isDarkTheme))
     }
-    val hasArrow = showArrow && displayPoint != null
+    val hasArrow = showArrow && glucosePoint != null
     val shownArrowSize = if (isDynamicIsland && isVerticalIsland) {
         (fontSize * 0.78f).coerceIn(10f, 34f).dp
     } else {
@@ -399,15 +417,22 @@ internal fun FloatingGlucoseOverlay(
         enabled = showNextReading,
         readingTime = reading.readingTime,
         intervalMillis = reading.intervalMillis,
-        stale = displayPoint == null,
+        stale = isStale,
         color = finalTextColor,
         rangeColor = rangeColor,
         lateColor = nextReadingLateColor,
         arrowSize = if (hasArrow) shownArrowSize else null,
     )
 
-    val secondaryValueColor = finalTextColor.copy(alpha = 0.7f)
-    val pillStyle = style.copy(textColor = valueColor)
+    // A stale value is drawn dimmed: the value, its arrow and its own secondary value in
+    // their own colours at reduced opacity, by the same stale flag as the ring's late
+    // state; a peer sensor's current reading beside it is not. Their outline or shadow
+    // stays as it is, for legibility on any background.
+    val valueAlpha = FloatingStaleValue.alpha(hasValue = displayValues != null, stale = isStale)
+    val secondaryAlpha = FloatingStaleValue.alpha(hasValue = displayValues?.secondaryStr != null, stale = isStale)
+    val shownValueColor = valueColor.copy(alpha = valueColor.alpha * valueAlpha)
+    val secondaryValueColor = finalTextColor.copy(alpha = 0.7f * secondaryAlpha)
+    val pillStyle = style.copy(textColor = shownValueColor)
     val arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)? = nextReading.arrowSlot?.let { ringSlot ->
         { arrow ->
             Box(
@@ -1121,23 +1146,25 @@ internal fun nextOverlayFreshnessCheckDelay(
 }
 
 /**
- * The point the overlay may show at [nowMillis]: the latest one while it is within
- * the widget/dashboard freshness window, null (the no-data state) once it is not.
+ * Whether the overlay's reading is current at [nowMillis]: within the widget/dashboard
+ * freshness window, counted from the newer of [latestPoint] and the current value's
+ * [snapshotMillis]. False without a reading. A reading that is not current stays on
+ * the pill, dimmed (FloatingStaleValue), with a late next-reading indicator.
  */
-internal fun overlayDisplayPoint(
+internal fun overlayReadingIsFresh(
     latestPoint: GlucosePoint?,
     snapshotMillis: Long,
     nowMillis: Long,
     freshnessWindowMillis: Long = Notify.glucosetimeout
-): GlucosePoint? {
-    val isFresh = DisplayDataState.resolve(
+): Boolean {
+    if (latestPoint == null) return false
+    return DisplayDataState.resolve(
         sensorPresent = true,
         currentTimestampMillis = snapshotMillis,
-        latestHistoryTimestampMillis = latestPoint?.timestamp ?: 0L,
+        latestHistoryTimestampMillis = latestPoint.timestamp,
         freshnessWindowMillis = freshnessWindowMillis,
         nowMillis = nowMillis
     ).isFresh
-    return latestPoint?.takeIf { isFresh }
 }
 
 internal fun overlayPeerOnlyContent(
