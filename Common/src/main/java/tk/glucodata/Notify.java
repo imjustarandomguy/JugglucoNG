@@ -6071,6 +6071,8 @@ public class Notify {
                     + tk.glucodata.alerts.AlarmRouting.describeInputs() + ")");
             return true;
         }
+        // Dates this alarm for a dismissal made on the other device.
+        tk.glucodata.alerts.AlarmSilenceSync.onLossAlarmSounding();
         final String message = "***  " + staleReadingStatus(time) + " ***";
 
         return lossofsignalalarm(4, R.drawable.loss, message, alertChannelForKind(4), true, false);
