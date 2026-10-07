@@ -12,6 +12,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -611,7 +612,13 @@ object JournalTreatmentTransfer {
     private fun sourceRecordId(sourcePrefix: String, baseId: String, kind: String): String =
         "$sourcePrefix:$baseId:$kind"
 
-    private fun chooseInsulinPreset(
+    /**
+     * The preset a received dose is filed under: the one its insulinType names; from Nightscout,
+     * where an insulinType no preset has stays unassigned, else the one its text names
+     * ([presetNamedInText]); else the first long-acting preset when it reads as basal and the first
+     * rapid one when not.
+     */
+    internal fun chooseInsulinPreset(
         presets: List<JournalInsulinPreset>,
         treatment: JSONObject,
         source: JournalEntrySource
@@ -629,11 +636,18 @@ object JournalTreatmentTransfer {
                 }
                 val matches = candidates.filter { it.displayName.equals(name, ignoreCase = true) }.ifEmpty {
                     candidates.filter { it.scientificName.equals(name, ignoreCase = true) }
+                }.ifEmpty {
+                    // A built-in name can list the brands of one insulin: "Lantus / Basaglar / Semglee".
+                    candidates.filter { preset -> preset.brands().any { it.equals(name, ignoreCase = true) } }
                 }
                 val match = matches.filterNot { it.isArchived }.ifEmpty { matches }.singleOrNull()
                 // Nightscout leaves unmatched names unassigned. AAPS retains its existing fallback.
                 if (match != null || isNightscout) return match
             }
+        }
+        if (isNightscout) {
+            val candidates = if (markedBasal) presets.filter { it.isBasalForImport() } else presets
+            presetNamedInText(candidates, treatment)?.let { return it }
         }
         val text = listOfNotNull(
             treatment.optNonBlankString("eventType", "eventtype"),
@@ -661,6 +675,66 @@ object JournalTreatmentTransfer {
 
     private fun JournalInsulinPreset.isBasalForImport(): Boolean =
         isBasalProfile(curveProfileId) ?: !countsTowardIob
+
+    /**
+     * The one of [presets] the words of [treatment] name, or null to leave the choice to the basal
+     * words. Only for a treatment that gives no insulinType: another app may name the insulin in
+     * its notes alone and not say it is long-acting; filed by the basal words, such a dose would go
+     * under the first rapid preset and count toward IOB.
+     *
+     * The notes are read first, then eventType; the first of them that names a preset decides. A
+     * name counts when its words stand in the field as whole words, in order, case ignored:
+     * "Tresiba" in "tresiba 100", not "Novo" in "NovoRapid". An active preset named comes before an
+     * archived one, then the longest name ("Humalog Mix 75/25" over "Humalog"); two presets named
+     * equally are left to the basal words.
+     */
+    private fun presetNamedInText(
+        presets: List<JournalInsulinPreset>,
+        treatment: JSONObject
+    ): JournalInsulinPreset? {
+        val fields = listOfNotNull(
+            treatment.optNonBlankString("notes", "note"),
+            treatment.optNonBlankString("eventType", "eventtype", "event_type")
+        )
+        val namesOfPresets = presets.map { preset -> preset to presetNames(preset) }
+        for (field in fields) {
+            val fieldWords = words(field)
+            for (archived in listOf(false, true)) {
+                // Each preset named in this field, with the length of the longest of its names there.
+                val named = namesOfPresets
+                    .filter { (preset, _) -> preset.isArchived == archived }
+                    .mapNotNull { (preset, names) ->
+                        names.filter { name -> Collections.indexOfSubList(fieldWords, name) >= 0 }
+                            .maxOfOrNull { name -> name.sumOf(String::length) }
+                            ?.let { length -> preset to length }
+                    }
+                if (named.isEmpty()) continue
+                val longest = named.maxOf { it.second }
+                return named.filter { it.second == longest }.singleOrNull()?.first
+            }
+        }
+        return null
+    }
+
+    /**
+     * The names [preset] goes by, each as its words: the whole name, and each brand of a built-in
+     * name that lists them with " / " ("Humalog Mix 50/50" is one name). A name without a letter,
+     * or of one character, is left out: it would be found in too many notes.
+     */
+    private fun presetNames(preset: JournalInsulinPreset): List<List<String>> =
+        (listOf(preset.displayName) + preset.brands())
+            .map(::words)
+            .filter { name -> name.sumOf(String::length) >= 2 && name.any { word -> word.any(Char::isLetter) } }
+            .distinct()
+
+    private fun JournalInsulinPreset.brands(): List<String> = displayName.split(BRAND_SEPARATOR)
+
+    private val BRAND_SEPARATOR = Regex("\\s+/\\s+")
+    private val WORD = Regex("[\\p{L}\\p{N}]+")
+
+    /** [text]'s words, lowercased: its runs of letters and digits. */
+    private fun words(text: String): List<String> =
+        WORD.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toList()
 
     private fun JSONObject.optRemoteId(): String? =
         remoteIdentifiers().firstOrNull()
