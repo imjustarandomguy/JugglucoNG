@@ -110,16 +110,26 @@ data class FloatingDetailsRequest(
  * revised under the same time) left the pill on the old one.
  *
  * [revision] changes with every new reading, so the pill can say which one it drew.
+ * [intervalMillis] is the sensor's reading interval, 0 when not known; see
+ * FloatingNextReading.intervalMillis.
  */
 data class FloatingPillReading(
     val point: GlucosePoint?,
     val snapshot: CurrentDisplaySource.Snapshot?,
     val sensorId: String?,
     val revision: Long = 0L,
+    val intervalMillis: Long = 0L,
     val peers: List<PeerCurrentReading> = emptyList(),
     val deltaText: String = "",
     val deltaIntervalMinutes: Int = tk.glucodata.GlucoseDelta.DEFAULT_INTERVAL_MINUTES,
 ) {
+    /**
+     * Time of the reading shown: the value's own (the live reading may be newer than the
+     * stored one), else the stored one's. The time to the next reading counts from it.
+     */
+    val readingTime: Long
+        get() = maxOf(snapshot?.timeMillis ?: 0L, point?.timestamp ?: 0L)
+
     companion object {
         val NONE = FloatingPillReading(point = null, snapshot = null, sensorId = null)
     }
@@ -165,6 +175,7 @@ internal fun FloatingGlucoseOverlay(
     val islandManualOffset by repository.islandManualOffset.collectAsState(initial = FloatingSettingsRepository.DEFAULT_ISLAND_MANUAL_OFFSET)
     val manualGap by repository.islandGap.collectAsState(initial = 0f)
     val useSubtleOutline by repository.useSubtleOutline.collectAsState(initial = false)
+    val showNextReading by repository.showNextReading.collectAsState(initial = true)
     val layoutOrder by repository.layoutOrder.collectAsState(initial = FloatingLayoutOrder.DEFAULT)
 
     // Metrics State (from Service WindowInsets)
@@ -347,10 +358,14 @@ internal fun FloatingGlucoseOverlay(
     val paletteRevision = GlucosePaletteState.revision
     val primaryValue = displayValues?.primaryValue
     val finalTextColor = style.textColor
-    val valueColor = if (primaryValue == null || !valueRangeColors) {
-        finalTextColor
-    } else {
-        remember(primaryValue, isTransparent, isDarkTheme, unitInt, finalTextColor, refreshRevision, paletteRevision) {
+    // The value's range colour, whether or not the value is drawn in it: the time to the
+    // next reading's ring fills in it too.
+    val rangeColor = remember(
+        primaryValue, isTransparent, isDarkTheme, unitInt, finalTextColor, refreshRevision, paletteRevision,
+    ) {
+        if (primaryValue == null) {
+            finalTextColor
+        } else {
             Color(
                 GlucoseValueTone.valueColorArgb(
                     value = primaryValue,
@@ -366,8 +381,43 @@ internal fun FloatingGlucoseOverlay(
             )
         }
     }
+    val valueColor = if (primaryValue == null || !valueRangeColors) finalTextColor else rangeColor
+
+    // Time to the next reading: a ring around the trend arrow, in every layout (the free
+    // pill and the island, upright or not), so only while the arrow is shown. Late in the
+    // range colours' amber, and late too while the pill is stale.
+    val nextReadingLateColor = remember(isTransparent, isDarkTheme, paletteRevision) {
+        Color(tk.glucodata.GlucoseRangeColors.valueBorderline(!isTransparent || isDarkTheme))
+    }
+    val hasArrow = showArrow && displayPoint != null
+    val shownArrowSize = if (isDynamicIsland && isVerticalIsland) {
+        (fontSize * 0.78f).coerceIn(10f, 34f).dp
+    } else {
+        (fontSize * 0.9f).coerceIn(12f, 42f).dp
+    }
+    val nextReading = nextReadingIndicator(
+        enabled = showNextReading,
+        readingTime = reading.readingTime,
+        intervalMillis = reading.intervalMillis,
+        stale = displayPoint == null,
+        color = finalTextColor,
+        rangeColor = rangeColor,
+        lateColor = nextReadingLateColor,
+        arrowSize = if (hasArrow) shownArrowSize else null,
+    )
+
     val secondaryValueColor = finalTextColor.copy(alpha = 0.7f)
     val pillStyle = style.copy(textColor = valueColor)
+    val arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)? = nextReading.arrowSlot?.let { ringSlot ->
+        { arrow ->
+            Box(
+                modifier = Modifier.size(ringSlot).then(nextReading.arrowRing),
+                contentAlignment = Alignment.Center
+            ) {
+                arrow()
+            }
+        }
+    }
 
     val content = if (displayValues != null) {
         val secondaryText = displayValues.secondaryStr ?: SecondarySensorDisplay.fallback(
@@ -380,7 +430,7 @@ internal fun FloatingGlucoseOverlay(
                 OverlayReadings(currentSensorId, currentSnapshot, peerReadings, reading.deltaText, reading.deltaIntervalMinutes),
                 showDelta, currentSensorId, deltaIntervalMinutes, freshnessNow,
             ).takeIf { it.isNotEmpty() },
-            trend = trendResult.takeIf { showArrow },
+            trend = trendResult.takeIf { hasArrow },
         )
     } else {
         overlayPeerOnlyContent(currentSensorId, peerReadings, freshnessNow, showArrow, showSecondary)
@@ -418,6 +468,7 @@ internal fun FloatingGlucoseOverlay(
                 anchor = cutoutData.anchor,
                 secondaryTextColor = secondaryValueColor,
                 backgroundModifier = Modifier.clip(style.shape).indication(overlayInteractionSource, overlayIndication),
+                arrowDecorator = arrowDecorator,
             )
         }
     } else {
@@ -438,6 +489,7 @@ internal fun FloatingGlucoseOverlay(
                     onClick = onPillTap,
                 ),
             secondaryTextColor = secondaryValueColor,
+            arrowDecorator = arrowDecorator,
         )
     }
 }
@@ -564,6 +616,7 @@ internal fun FloatingOverlayBody(
     anchor: FloatingIsland.CutoutAnchor? = null,
     secondaryTextColor: Color = style.textColor.copy(alpha = 0.7f),
     backgroundModifier: Modifier = Modifier,
+    arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)? = null,
 ) {
     val fontSize = style.fontSize
     val inlineSpacing = (fontSize * 0.35f).coerceIn(4f, 10f).dp
@@ -599,7 +652,7 @@ internal fun FloatingOverlayBody(
                 verticalArrangement = Arrangement.spacedBy(sideIslandSplitPadding)
             ) {
                 blocks(items).forEach {
-                    FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing, secondaryTextColor)
+                    FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing, secondaryTextColor, arrowDecorator)
                 }
             }
         } else {
@@ -608,7 +661,7 @@ internal fun FloatingOverlayBody(
                 horizontalArrangement = Arrangement.spacedBy(inlineSpacing)
             ) {
                 blocks(items).forEach {
-                    FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing, secondaryTextColor)
+                    FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing, secondaryTextColor, arrowDecorator)
                 }
             }
         }
@@ -688,6 +741,7 @@ private fun FloatingLayoutBlockContent(
     stackLimit: Dp,
     inlineSpacing: Dp,
     secondaryColor: Color,
+    arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)?,
 ) {
     val fontSize = style.fontSize
     val secondaryFontSize = if (stacked) fontSize * 0.58f else fontSize * 0.7f
@@ -776,13 +830,16 @@ private fun FloatingLayoutBlockContent(
             }
             is FloatingLayoutBlock.Arrow -> content.trend?.let { trend ->
                 val arrowSize = if (stacked) (fontSize * 0.78f).coerceIn(10f, 34f) else (fontSize * 0.9f).coerceIn(12f, 42f)
-                TrendIndicator(
-                    trendResult = trend,
-                    modifier = Modifier.size(arrowSize.dp),
-                    color = style.textColor,
-                    outlineColor = style.arrowOutlineColor,
-                    shadowColor = style.arrowShadowColor
-                )
+                val arrow: @Composable () -> Unit = {
+                    TrendIndicator(
+                        trendResult = trend,
+                        modifier = Modifier.size(arrowSize.dp),
+                        color = style.textColor,
+                        outlineColor = style.arrowOutlineColor,
+                        shadowColor = style.arrowShadowColor
+                    )
+                }
+                if (arrowDecorator != null) arrowDecorator(arrow) else arrow()
             }
             FloatingLayoutBlock.Delta -> Unit
         }
