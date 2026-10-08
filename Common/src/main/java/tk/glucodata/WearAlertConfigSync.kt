@@ -373,6 +373,10 @@ object WearAlertConfigSync {
         val targetIsMmol = runCatching { Applic.unit == 1 }.getOrDefault(snapshot.sourceIsMmol)
         var complete = false
         apply(snapshot, targetIsMmol) { complete = true }
+        // Check the alerts under what just arrived while this message keeps the
+        // watch awake: the runtime's 15 s check does not run while it sleeps.
+        runCatching { tk.glucodata.alerts.AlertRuntimeManager.ensureMonitoring() }
+            .onFailure { Log.stack(LOG_ID, "evaluate", it) }
         return complete
     }
 
