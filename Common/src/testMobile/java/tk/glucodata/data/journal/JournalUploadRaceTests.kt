@@ -535,7 +535,8 @@ class FakeNightscout {
                 if (c != '\r'.code) append(c.toChar())
             }
         }
-        val method = line().substringBefore(' ')
+        val request = line()
+        val method = request.substringBefore(' ')
         var length = 0
         while (true) {
             val header = line().ifEmpty { break }
@@ -546,7 +547,11 @@ class FakeNightscout {
             if (refuseV1Writes) 403 to """{"message":"write refused"}""" else v1Write(JSONObject(String(body)))
         } else {
             v1Reads++
-            200 to JSONArray(documents).toString()
+            val query = URLDecoder.decode(request.split(' ')[1].substringAfter('?', ""), "UTF-8")
+            val asked = Regex("""find\[(_id|identifier)]=([^&]*)""").find(query)?.destructured
+            200 to JSONArray(
+                documents.filter { asked == null || it.optString(asked.component1()) == asked.component2() }
+            ).toString()
         }
         val bytes = answer.toByteArray()
         output.write("HTTP/1.1 $code X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray() + bytes)
