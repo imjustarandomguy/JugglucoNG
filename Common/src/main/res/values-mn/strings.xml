@@ -3936,4 +3936,6 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="floating_accessibility_service_off">Хүртээмжийн тохиргооноос «%1$s»-ийг асаана уу</string>
     <string name="floating_accessibility_service_label">JugglucoNG хөвөгч глюкоз</string>
     <string name="floating_accessibility_service_desc">Хөвөгч глюкозыг төлөвийн мөрийн дээр дарах боломжтой болгоно. Дэлгэцийг уншихгүй.</string>
+    <string name="floating_restricted_settings_hint">Android «Хязгаарлагдсан тохиргоо» гэж мэдэгдвэл: Аппын мэдээлэл дотор ⋮ → Хязгаарлагдсан тохиргоог зөвшөөрөх-ийг дарж, дараа нь үйлчилгээг асаана уу.</string>
+    <string name="floating_open_app_info">Аппын мэдээлэл</string>
 </resources>
