@@ -951,13 +951,14 @@ private fun DeltaBeneath(
 /**
  * What the glucose notification shows, for the reading on the pill: its time
  * and age, the Δ, the chart and the IOB/COB line (when the notification shows
- * one). Tapping it opens the app.
+ * one). Tapping it opens the app. Its background is [backgroundOpacity] opaque.
  */
 @Composable
 fun FloatingDetailsCard(
     request: FloatingDetailsRequest,
     isDark: Boolean,
     onOpenApp: () -> Unit,
+    backgroundOpacity: Float = FloatingSettingsRepository.DEFAULT_DETAILS_OPACITY,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -973,7 +974,7 @@ fun FloatingDetailsCard(
             )
         }
     }
-    val background = (if (isDark) FloatingDetailsPalette.darkSurface else FloatingDetailsPalette.lightSurface).copy(alpha = 0.95f)
+    val background = (if (isDark) FloatingDetailsPalette.darkSurface else FloatingDetailsPalette.lightSurface).copy(alpha = backgroundOpacity)
     val textColor = if (isDark) Color.White else FloatingDetailsPalette.lightInk
     val minutes = ((System.currentTimeMillis() - request.point.timestamp) / 60_000L).coerceAtLeast(0L)
     val time = remember(request.point.timestamp) {
