@@ -26,6 +26,8 @@ const val KEY_PREDICTION_ADAPTIVE = "dashboard_prediction_adaptive_enabled"
 const val KEY_SENSOR_SELECTION = "dashboard_multi_sensor_selection_order"
 const val KEY_SENSOR_COLORS = "sensor_color_overrides_argb"
 const val KEY_SENSOR_DISPLAY_NAMES = "sensor_display_names"
+const val KEY_CHART_DOTS = "dashboard_glucose_chart_dots"
+const val KEY_CHART_DOT_SCALE = "dashboard_glucose_chart_dot_scale"
 
 // The defaults, declared once (plan §2.4). Before this, prediction-horizon 120 lived in four files
 // and carb-absorption 35 in five, all agreeing only by hand.
@@ -44,6 +46,10 @@ const val DEFAULT_PREDICTION_CARB_ABSORPTION_G_PER_H = 35f
 const val DEFAULT_PREDICTION_HORIZON_MINUTES = 120
 const val DEFAULT_PREDICTION_ANALYSIS = false
 const val DEFAULT_PREDICTION_ADAPTIVE = false
+const val DEFAULT_CHART_DOTS = false
+const val DEFAULT_CHART_DOT_SCALE = 1f
+const val MIN_CHART_DOT_SCALE = 0.5f
+const val MAX_CHART_DOT_SCALE = 2f
 
 /** Where a setting belongs and who may write it. */
 enum class SettingScope { PHONE, WATCH, MIRRORED }
@@ -230,6 +236,17 @@ object SettingsRegistry {
         effectiveString = { tk.glucodata.SensorDisplayName.effectiveWireValue() },
     )
 
+    /** Readings as dots instead of a line, on every glucose chart of the phone and the watch. */
+    val CHART_DOTS = SettingDefinition(
+        KEY_CHART_DOTS, SettingType.BOOL, DEFAULT_CHART_DOTS,
+        SettingScope.MIRRORED, SettingBackup.INCLUDED,
+    )
+    /** A dot's diameter, in widths of the line it replaces. */
+    val CHART_DOT_SCALE = SettingDefinition(
+        KEY_CHART_DOT_SCALE, SettingType.FLOAT, DEFAULT_CHART_DOT_SCALE,
+        SettingScope.MIRRORED, SettingBackup.INCLUDED, minValue = MIN_CHART_DOT_SCALE, maxValue = MAX_CHART_DOT_SCALE,
+    )
+
     val DELTA_INTERVAL_MINUTES = SettingDefinition(
         tk.glucodata.DisplayDeltaSource.INTERVAL, SettingType.INT, tk.glucodata.GlucoseDelta.DEFAULT_INTERVAL_MINUTES,
         SettingScope.MIRRORED, SettingBackup.INCLUDED, minValue = 1f, maxValue = 5f,
@@ -254,6 +271,8 @@ object SettingsRegistry {
         SENSOR_SELECTION,
         SENSOR_COLORS,
         SENSOR_DISPLAY_NAMES,
+        CHART_DOTS,
+        CHART_DOT_SCALE,
     )
 
     /**
