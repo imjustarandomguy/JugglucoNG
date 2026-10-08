@@ -1025,6 +1025,11 @@ private    void getdata(byte[] value) {
               Applic.app.redraw();
               Natives.dexEndBackfill(dataptr);
               syncBackfillToRoom();
+              // The backfilled readings are stored now. A watch's complications redraw only
+              // on a data refresh, so they kept a trend measured across the gap until the
+              // next reading. Immediate, since an ordinary refresh right after the live
+              // reading is dropped (UiRefreshBus); this answers a backfill request only.
+              if(isWearable) UiRefreshBus.requestImmediateDataRefresh();
               break;
               }
            default: {
