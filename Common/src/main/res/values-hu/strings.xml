@@ -3910,4 +3910,6 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="wear_alarms_all_enabled">Minden riasztásnál be</string>
     <string name="wear_alarms_some_enabled">%1$d / %2$d riasztás</string>
     <string name="wear_alarms_phone_settings_desc">Határértékek, ütemezések és engedélyezett riasztások</string>
+    <string name="floating_restricted_settings_hint">Ha az Android „Korlátozott beállítás” üzenetet jelez: az Alkalmazásinformációban koppintson a ⋮ → Korlátozott beállítások engedélyezése lehetőségre, majd kapcsolja be a szolgáltatást.</string>
+    <string name="floating_open_app_info">Alkalmazásinformáció</string>
 </resources>
