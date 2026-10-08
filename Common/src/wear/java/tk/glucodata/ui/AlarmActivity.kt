@@ -36,6 +36,7 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import tk.glucodata.CurrentDisplaySource
+import tk.glucodata.DisplayTrendSource
 import tk.glucodata.Log
 import tk.glucodata.Notify
 import tk.glucodata.R
@@ -129,7 +130,9 @@ class AlarmActivity : ComponentActivity() {
         // instead of overwriting the screen with the live sensor reading.
         val snapshot = if (isTest) null else liveSnapshot
         val fallback = fallbackGlucose(sourceIntent)
-        val rate = snapshot?.rate ?: sourceIntent.getFloatExtra(EXTRA_RATE, Float.NaN)
+        // The arrow the complications and the phone draw, not the alert engine's rate.
+        val rate = snapshot?.let { runCatching { DisplayTrendSource.loadDisplayArrowRate(it) }.getOrDefault(it.rate) }
+            ?: sourceIntent.getFloatExtra(EXTRA_RATE, Float.NaN)
         val alertLabel = alertType?.let { getString(it.nameResId) }
             ?: sourceIntent.getStringExtra(EXTRA_ALARM_MESSAGE).orEmpty()
                 .ifBlank { sourceIntent.getStringExtra(EXTRA_ALARM_TYPE).orEmpty() }
