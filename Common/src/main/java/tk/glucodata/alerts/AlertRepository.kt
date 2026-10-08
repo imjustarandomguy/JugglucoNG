@@ -323,6 +323,7 @@ object AlertRepository {
         prefs.edit {
             putString(KEY_ALARM_ROUTING, mode.name)
         }
+        WatchAlarmReadiness.onRoutingChanged()
         runCatching { tk.glucodata.WearAlertConfigSync.push() }
     }
 
