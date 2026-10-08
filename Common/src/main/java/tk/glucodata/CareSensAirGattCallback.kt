@@ -821,7 +821,7 @@ internal class CareSensAirGattCallback(
     @Synchronized
     private fun scheduleReconnect(delayMillis: Long, followRecord: Boolean = false) {
         cancelReconnect()
-        if (stop || SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)) return
+        if (stop || SensorOwnershipRuntime.blocksLocalConnection(this)) return
         val now = wallClockMillis()
         val untilNextRecord = (lastRecordSeconds + 299) * 1_000 - now
         val delay = if (followRecord && untilNextRecord > 0) untilNextRecord else delayMillis
@@ -845,7 +845,7 @@ internal class CareSensAirGattCallback(
         synchronized(this) {
             if (token != reconnectToken) return
             cancelReconnect()
-            if (stop || mBluetoothGatt != null || SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)) return
+            if (stop || mBluetoothGatt != null || SensorOwnershipRuntime.blocksLocalConnection(this)) return
         }
         reconnectTransport(this)
     }

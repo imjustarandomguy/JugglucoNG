@@ -289,7 +289,7 @@ class ScanRetryOwnershipShadow {
 
         @JvmStatic
         @Implementation
-        fun blocksLocalConnection(serial: String?): Boolean = serial in blockedSerials
+        fun blocksLocalConnection(callback: SuperGattCallback?): Boolean = callback?.SerialNumber in blockedSerials
     }
 }
 

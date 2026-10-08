@@ -3264,7 +3264,7 @@ class SibionicsBleManager(
 
     private fun checkLinkHealth() {
         if (CloneSensorRegistry.isCloneSensor(SerialNumber) ||
-            SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)
+            SensorOwnershipRuntime.blocksLocalConnection(this)
         ) return
         val now = System.currentTimeMillis()
         val bluetoothOn = bluetoothEnabled()

@@ -112,7 +112,7 @@ public class SensorBluetooth {
             boolean shouldnotscan = true;
             final var now = System.currentTimeMillis();
             for (var cb : wasblue.gattcallbacks) {
-                if (SensorOwnershipRuntime.blocksLocalConnection(cb.SerialNumber)) {
+                if (SensorOwnershipRuntime.blocksLocalConnection(cb)) {
                     continue;
                 }
                 shouldnotscan = (cb.reconnect(now) && shouldnotscan);
@@ -357,7 +357,7 @@ public class SensorBluetooth {
                 }
                 ;
                 final ScanMatch match = processScanResult(scanResult);
-                if (match.callback != null && !SensorOwnershipRuntime.blocksLocalConnection(match.callback.SerialNumber)) {
+                if (match.callback != null && !SensorOwnershipRuntime.blocksLocalConnection(match.callback)) {
                     match.callback.onScanResult(scanResult);
                 }
             }
@@ -372,7 +372,7 @@ public class SensorBluetooth {
                 for (int i = 0; i < len; ++i) {
                     final ScanResult result = list.get(i);
                     final ScanMatch match = processScanResult(result);
-                    if (match.callback != null && !SensorOwnershipRuntime.blocksLocalConnection(match.callback.SerialNumber)) {
+                    if (match.callback != null && !SensorOwnershipRuntime.blocksLocalConnection(match.callback)) {
                         match.callback.onScanResult(result);
                     }
                     if (match.stopScanning) {
@@ -762,7 +762,7 @@ public class SensorBluetooth {
         if (!cb.usesBluetoothDiscovery()) {
             return false;
         }
-        if (SensorOwnershipRuntime.blocksLocalConnection(cb.SerialNumber)) {
+        if (SensorOwnershipRuntime.blocksLocalConnection(cb)) {
             return false;
         }
         if (cb.mActiveBluetoothDevice != null && cb.mBluetoothGatt != null) {
@@ -829,7 +829,7 @@ public class SensorBluetooth {
     static boolean everyScanTargetFound(Iterable<SuperGattCallback> callbacks) {
         for (SuperGattCallback one : callbacks) {
             if (one.usesBluetoothDiscovery()
-                    && !SensorOwnershipRuntime.blocksLocalConnection(one.SerialNumber)
+                    && !SensorOwnershipRuntime.blocksLocalConnection(one)
                     && one.mActiveBluetoothDevice == null) {
                 if (doLog) {
                     Log.i(LOG_ID, one.SerialNumber + " not found");
@@ -2078,7 +2078,7 @@ public class SensorBluetooth {
             Log.i(LOG_ID, "checkandconnect(" + cb.SerialNumber + "," + delay + ")");
         }
         ;
-        if (SensorOwnershipRuntime.blocksLocalConnection(cb.SerialNumber)) {
+        if (SensorOwnershipRuntime.blocksLocalConnection(cb)) {
             if (doLog) {
                 Log.i(LOG_ID, "checkandconnect skipped: ownership released " + cb.SerialNumber);
             }
