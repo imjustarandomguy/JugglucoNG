@@ -1370,9 +1370,8 @@ object WearSync2 {
             val mirrorNative = Applic.isWearable || !isLibre2NativeSensor(serial)
             // Taken before storing: a reading filled in behind this device's own
             // newest is history, not the current value.
-            val localNewestMs = if (missingOnly) {
-                runCatching { Natives.lastglucosetime() }.getOrDefault(Long.MAX_VALUE)
-            } else 0L
+            val newestBeforeMs = runCatching { Natives.lastglucosetime() }.getOrDefault(Long.MAX_VALUE)
+            val localNewestMs = if (missingOnly) newestBeforeMs else 0L
             var written = 0
             val stamps = LongArray(count)
             val values = FloatArray(count)
@@ -1453,6 +1452,16 @@ object WearSync2 {
                 // watch-synced readings bypass them, so wake after writing native points.
                 if (nativeStored > 0) {
                     NightscoutUploadWake.afterLiveNativeWrite("wear-sync2", stamps[newest])
+                }
+            }
+            // The newest of them, when it is the current reading here, goes the
+            // way a reading this device takes goes: the screens show it at once
+            // and the loss alarm counts from it. Before the refresh below, so
+            // nothing resolves the reading it replaces. Repair only fills history.
+            if (written > 0 && Applic.isWearable && !repair) {
+                val newest = (0 until written).maxByOrNull { stamps[it] } ?: 0
+                if (isCurrentPeerReading(stamps[newest], newestBeforeMs, System.currentTimeMillis(), Notify.glucosetimeout)) {
+                    handlePeerReading(serial, stamps[newest], values[newest], raws[newest])
                 }
             }
             if (Applic.isWearable && written > 0 && !localOwner && !repair) {
@@ -1536,6 +1545,28 @@ object WearSync2 {
             persistNow = persistNow,
             coveredMinutes = coveredMinutes,
         )
+    }
+
+    /**
+     * Whether the newest reading a chunk stored, taken at [storedMs], is the
+     * current reading here: newer than any this device had before it
+     * ([newestBeforeMs]) and not yet stale. A backfill's older readings and a
+     * repeat of the tail are history.
+     */
+    internal fun isCurrentPeerReading(storedMs: Long, newestBeforeMs: Long, nowMs: Long, staleAfterMs: Long): Boolean =
+        storedMs > 0L && storedMs > newestBeforeMs && nowMs - storedMs < staleAfterMs
+
+    /** [SuperGattCallback.processPeerReading] with the chunk's mg/dL lanes in display units. */
+    private fun handlePeerReading(serial: String, timestampMs: Long, autoMgdl: Float, rawMgdl: Float) {
+        runCatching {
+            val isMmol = Applic.unit == 1
+            fun display(mgdl: Float): Float = when {
+                !mgdl.isFinite() || mgdl <= 0f -> Float.NaN
+                isMmol -> (mgdl / MGDL_PER_MMOL).toFloat()
+                else -> mgdl
+            }
+            SuperGattCallback.processPeerReading(serial, timestampMs, display(autoMgdl), display(rawMgdl))
+        }.onFailure { Log.stack(LOG_ID, "handlePeerReading", it) }
     }
 
     /**
