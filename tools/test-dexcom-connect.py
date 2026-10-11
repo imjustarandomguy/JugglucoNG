@@ -33,7 +33,7 @@ methods = '\n'.join(method(s) for s in [
     'protected boolean useAutoConnect(', 'private boolean bondedHere(', 'private boolean reconnectsInBackground(',
     'protected long connectionAttemptTimeoutMillis(',
     'protected void onConnectionAttemptTimeout(', 'public synchronized boolean connectDevice(',
-    'private boolean connectNow(',
+    'private boolean connectNow(', 'private String dialledAddress(', 'private boolean dialledByAnotherCallback(',
     'private static boolean canUseIdleAlarmForShortReconnect(', 'private void acquireReconnectLock(',
     'private void waitShortReconnect(', 'private void runShortReconnect(',
     'protected synchronized void pendingConnectEnded(', 'private synchronized void cancelShortReconnect(',
@@ -150,7 +150,7 @@ class SuperGattCallback {
     static PendingIntent getBroadcast(Context c,int id,Intent i,int flags){return new PendingIntent(i.action);}
 }
 class BluetoothProfile {static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}
-class BluetoothDevice {static final int BOND_BONDING=11;static int bondState=12;String name;boolean denyConnect;int getBondState(){return bondState;}boolean createBond(){return true;}String getName(){if(denyConnect)throw new SecurityException("no BLUETOOTH_CONNECT");return name;}}
+class BluetoothDevice {static final int BOND_BONDING=11;static int bondState=12;String name,address=Natives.stored;boolean denyConnect;int getBondState(){return bondState;}String getAddress(){return address;}boolean createBond(){return true;}String getName(){if(denyConnect)throw new SecurityException("no BLUETOOTH_CONNECT");return name;}}
 class BluetoothGatt {static final int GATT_CONNECTION_TIMEOUT=147,GATT_SUCCESS=0;BluetoothDevice getDevice(){return new BluetoothDevice();}int discoveries;boolean discoveryResult=true;boolean discoverServices(){if(!Thread.holdsLock(PowerManager.owner))throw new AssertionError("discovery outside callback monitor");discoveries++;return discoveryResult;}}
 class BluetoothGattCharacteristic {static final int WRITE_TYPE_DEFAULT=2;void setWriteType(int t){}UUID getUuid(){return UUID.randomUUID();}}
 class BluetoothGattDescriptor {BluetoothGattCharacteristic characteristic;BluetoothGattDescriptor(BluetoothGattCharacteristic c){characteristic=c;}BluetoothGattCharacteristic getCharacteristic(){return characteristic;}byte[] getValue(){return new byte[]{0};}UUID getUuid(){return UUID.randomUUID();}}
@@ -366,6 +366,29 @@ public class DexGattCallback extends SuperGattCallback {
             cb.connectDevice(0);
             check(cb.scans==1,"unbonded G7 dialled its stored address under the application setting");
         }
+    }
+    static void duplicateCallbackKeepsTheBond() {
+        // Two callbacks dialling one G7, as a roster rebuild can find: the one it
+        // drops leaves the bond to the one that keeps reading the sensor.
+        DexGattCallback kept=fresh(),dropped=fresh();
+        SensorBluetooth.gattcallbacks.clear();SensorBluetooth.gattcallbacks.add(kept);SensorBluetooth.gattcallbacks.add(dropped);
+        dropped.free();
+        check(dropped.unbondCalls==0&&dropped.stop&&dropped.dataptr==0,"dropping a second callback removed the bond of the G7 still read");
+        // The last callback of the G7 going is the sensor going.
+        SensorBluetooth.gattcallbacks.remove(dropped);kept.free();
+        check(kept.unbondCalls==1,"the last callback of a G7 kept its bond");
+        // Neither another G7's callback nor a stopped one keeps it.
+        DexGattCallback other=fresh(),gone=fresh();other.mActiveBluetoothDevice.address="F0:00:00:00:00:02";
+        SensorBluetooth.gattcallbacks.clear();SensorBluetooth.gattcallbacks.add(other);SensorBluetooth.gattcallbacks.add(gone);
+        gone.free();check(gone.unbondCalls==1,"another G7's callback kept this one's bond");
+        DexGattCallback paused=fresh(),freed=fresh();paused.setPause(true);
+        SensorBluetooth.gattcallbacks.clear();SensorBluetooth.gattcallbacks.add(paused);SensorBluetooth.gattcallbacks.add(freed);
+        freed.free();check(freed.unbondCalls==1,"a stopped callback kept the bond");
+        // Without a device, its stored address names the G7.
+        DexGattCallback reading=fresh(),scanning=fresh();scanning.mActiveBluetoothDevice=null;
+        SensorBluetooth.gattcallbacks.clear();SensorBluetooth.gattcallbacks.add(reading);SensorBluetooth.gattcallbacks.add(scanning);
+        scanning.free();check(scanning.unbondCalls==0,"a callback between scans removed the bond of the G7 still read");
+        SensorBluetooth.gattcallbacks.clear();
     }
     static DexGattCallback fresh(){
         Applic.prefs=new Prefs();Applic.alarms=new AlarmManager();
@@ -818,7 +841,7 @@ public class DexGattCallback extends SuperGattCallback {
         shortReconnectWaits();idleAlarmShortReconnects();previousReadingAskedAgain();
         authSlots();
         challengeReplies();
-        unbondedG7ConnectsLikeAFirstPairing();
+        unbondedG7ConnectsLikeAFirstPairing();duplicateCallbackKeepsTheBond();
         // mygetDeviceName: persisted name after restart, blank mDeviceName ignored, SecurityException never leaks.
         Natives.savedDeviceName="DXCMAA";
         DexGattCallback named=new DexGattCallback("sensor-N",9);
@@ -834,7 +857,7 @@ public class DexGattCallback extends SuperGattCallback {
         check(Natives.stored.equals(unnamed.mygetDeviceName()),"SecurityException leaked when persisted name absent");
         unnamed.mActiveDeviceAddress=null;
         check("?".equals(unnamed.mygetDeviceName()),"missing address did not fall back to ?");
-        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, the reading before asked again, auth slots, bond/challenge guards, an unbonded G7 scanned for and dialled directly, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
+        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, the reading before asked again, auth slots, bond/challenge guards, an unbonded G7 scanned for and dialled directly, a G7's bond kept while another callback reads it, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
     }
 }
 '''
