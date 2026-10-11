@@ -79,6 +79,8 @@ object WearSync2 {
         Thread(r, "WearSync2").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
     private val lastPushMs = AtomicLong(0L)
+    private val pushGate = WearPushGate(PUSH_THROTTLE_MS, lastPushMs)
+    private val takenReadings = ConcurrentHashMap<String, Pair<String, TakenReading>>()
     private val lastServedMs = AtomicLong(0L)
     private val lastServedChunkCount = AtomicLong(0L)
     private val calibrationWireRevision = AtomicLong(0L)
@@ -109,21 +111,51 @@ object WearSync2 {
 
     // ---- phone side ----
 
-    /** Called from the reading dispatch path; throttled tail push. */
+    /**
+     * Called from the reading dispatch path after a reading of [serial] taken at
+     * [readingMs]: pushes the tail at once for a newer reading ([WearPushGate]).
+     */
     @JvmStatic
-    fun pushTail() {
+    fun pushTail(serial: String? = null, readingMs: Long = 0L) {
         // Use the same routing test as chunk delivery: a verified requester
         // can still receive live readings when capability discovery is empty.
         if (MessageSender.getMessageSender() == null || MessageSender.historyPeerUnreachable()) return
         val now = System.currentTimeMillis()
-        val last = lastPushMs.get()
-        if (now - last < PUSH_THROTTLE_MS || !lastPushMs.compareAndSet(last, now)) return
+        if (!pushGate.shouldPush(sensorKey(serial).orEmpty(), readingMs, now)) {
+            if (doLog) Log.i(LOG_ID, "push after $serial ${readingMs / 1000L} left out: no newer reading")
+            return
+        }
+        if (doLog) Log.i(LOG_ID, "push after $serial ${readingMs / 1000L}, ${now - readingMs} ms after the reading")
         liveTailPending.set(true)
         executor.execute {
             if (!liveTailPending.compareAndSet(true, false)) return@execute
             if (MessageSender.historyPeerUnreachable()) return@execute
             runCatching { serveSince(tailStartSec(), liveTail = true) }.onFailure { Log.stack(LOG_ID, "pushTail", it) }
         }
+    }
+
+    /**
+     * The newest reading this device took of [serial], in mg/dL as it stores
+     * them, so a serve right after it carries it ([WearPushGate.withReading]).
+     */
+    @JvmStatic
+    fun noteLocalReading(serial: String?, timeMs: Long, autoMgdl: Float, rawMgdl: Float) {
+        val name = serial?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val key = sensorKey(name) ?: return
+        if (timeMs <= 0L) return
+        takenReadings.merge(key, name to TakenReading(timeMs, autoMgdl, rawMgdl)) { old, new ->
+            if (new.second.timeMs >= old.second.timeMs) new else old
+        }
+    }
+
+    private fun takenReading(serial: String): TakenReading? {
+        sensorKey(serial)?.let { key -> takenReadings[key]?.let { return it.second } }
+        return takenReadings.values.firstOrNull { SensorIdentity.matches(it.first, serial) }?.second
+    }
+
+    private fun sensorKey(serial: String?): String? {
+        val trimmed = serial?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return (runCatching { SensorIdentity.canonicalSensorId(trimmed) }.getOrNull() ?: trimmed).lowercase()
     }
 
     /** Tell the watch a sensor was removed on the phone. */
@@ -571,10 +603,13 @@ object WearSync2 {
         // remains a display operation and is reproduced from the payload.
         val includeSealedTrailer = !Applic.isWearable
         val freezeEnabled = includeSealedTrailer && CalibrationAccess.shouldFreezeDisplayedValues()
-        var points = runCatching { NotificationHistorySource.getRawHistory(fromSec * 1000L, serial) }
+        val stored = runCatching { NotificationHistorySource.getRawHistory(fromSec * 1000L, serial) }
             .getOrElse { if (repair != null) throw it else emptyList() }
             .filter { it.timestamp > 0L && GlucoseValuePlausibility.isPlausibleMgdl(it.value) }
             .sortedBy { it.timestamp }
+        // Repair serves only what is stored.
+        var points = if (repair != null) stored
+        else WearPushGate.withReading(stored, takenReading(serial), fromSec * 1000L)
         if (unlessWatchReadIt) {
             val newestMs = points.lastOrNull()?.timestamp ?: 0L
             val watch = SensorOwnershipRuntime.peerDirectReading(serial)
