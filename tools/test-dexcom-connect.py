@@ -49,7 +49,8 @@ methods = '\n'.join(method(s) for s in [
     else 'private void releaselock(',
     'private void authenticate(', 'static private boolean equalpart(',
     'static boolean    createBond(', 'private void resetCerts(', 'private void resetconnect(',
-    'private    void getdata(', 'private long warmupMsec(', 'private boolean isWarmupReading(', 'private static String hexBytes(',
+    'private    void getdata(', 'private long warmupMsec(', 'protected synchronized boolean awaitingFirstReading(',
+    'private boolean isWarmupReading(', 'private static String hexBytes(',
     'private void docmd0(', 'private void requestAuth(', 'public int getAuthSlot(',
     'public synchronized boolean changeAuthSlot(', 'public String mygetDeviceName(',
 ])
@@ -84,6 +85,7 @@ class SuperGattCallback {
     static final int BOND_NONE=10, BOND_BONDED=12;
     boolean stop, removedBond, connected, bonded, justdata, lastDataInvalidDuringWarmup, backfilled, has_service;
     long dataptr, showtime, foundtime, datatime, sampletime, lastWarmupRetryAt, sensorstartmsec;
+    long[] charcha={0L,0L};
     int triedinvain, payloadCalls, unbondCalls, certsize, startpacket;
     boolean newcertificates;byte[] packet;
     byte[] certinbuf, lastWrite;int certinbufiter;
@@ -485,6 +487,15 @@ public class DexGattCallback extends SuperGattCallback {
             cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
             cb.onConnectionStateChange(gatt,19,0);
             check(waitsUnderLock(cb,7000),"sensor failure delayed reconnect until warmup ended");
+
+            // Silence until the first reading is no loss: warm-up plus 15 minutes, by the sensor's own length.
+            cb=fresh();cb.sensorstartmsec=System.now-46*60000;
+            check(!cb.awaitingFirstReading(System.now),"10-day sensor still awaited after its warmup");
+            Natives.warmupMinutes=62;
+            check(cb.awaitingFirstReading(System.now),"15-day sensor's warmup taken for a loss of signal");
+            check(!cb.awaitingFirstReading(cb.sensorstartmsec+77*60000),"15-day sensor awaited without end");
+            cb.charcha[0]=System.now;
+            check(!cb.awaitingFirstReading(System.now),"a reading did not end the wait");
         }
     }
     static void shortReconnectWaits() {
@@ -723,5 +734,6 @@ with tempfile.TemporaryDirectory(prefix='dexcom-connect-') as directory:
     directory = Path(directory)
     java = directory / 'DexGattCallback.java'
     java.write_text(body)
-    subprocess.run(['javac', '-d', str(directory), str(java)], check=True)
+    subprocess.run(['javac', '-d', str(directory), str(java),
+                    str(root / 'Common/src/main/java/tk/glucodata/WarmupSilencePolicy.java')], check=True)
     subprocess.run(['java', '-cp', str(directory), 'tk.glucodata.DexGattCallback'], check=True)

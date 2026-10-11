@@ -271,6 +271,14 @@ private boolean connected=false;
         preferBackgroundConnect("silent direct connect");
     }
 
+    // Synchronized: warmupMsec() reads the native record free() releases.
+    @Override
+    protected synchronized boolean awaitingFirstReading(long nowMs) {
+        // Readings of another sensor reconnect this one once its warmup frame is
+        // two showtimes old, well before its warmup (30 or 62 minutes) ends.
+        return WarmupSilencePolicy.awaitingFirstReading(sensorstartmsec, warmupMsec(), charcha[0], nowMs);
+    }
+
     @Override
     public synchronized boolean connectDevice(long delayMillis) {
         if (stop || dataptr == 0L || CloneSensorRegistry.isCloneSensor(SerialNumber)
