@@ -511,8 +511,10 @@ object WearSync2 {
     }
 
     /**
-     * [liveTail]: the push after a reading, skipped for a sensor both devices read,
-     * where it would be stored as nothing; one that misses a reading asks for it.
+     * [liveTail]: the push after a reading. For a sensor both devices read, where
+     * a reading the other has is stored as nothing, the watch pushes none and the
+     * phone only one the watch has not said it read itself, or one that carries
+     * more than the reading; a device that still misses a reading asks for it.
      */
     private fun serveSince(
         fromSec: Long, allowTailInterleave: Boolean = false, liveTail: Boolean = false,
@@ -522,10 +524,16 @@ object WearSync2 {
         if (serials.isEmpty()) return true
         var allCompleted = true
         serials.forEach { serial ->
-            if (liveTail && SensorOwnershipRuntime.bothRead(serial) && !pushCarriesMore(serial)) return@forEach
+            val bothRead = liveTail && SensorOwnershipRuntime.bothRead(serial)
+            // A message per reading on the watch's battery: the phone asks for one it missed.
+            if (bothRead && Applic.isWearable) return@forEach
             // The watch serves only what it reads itself; the rest came from the phone.
             if (Applic.isWearable && !SensorOwnershipRuntime.readsLocally(serial)) return@forEach
-            if (!serveSensorSince(serial, fromSec, allowTailInterleave, liveTail = liveTail)) {
+            if (!serveSensorSince(
+                    serial, fromSec, allowTailInterleave, liveTail = liveTail,
+                    unlessWatchReadIt = bothRead && !pushCarriesMore(serial),
+                )
+            ) {
                 allCompleted = false
             }
         }
@@ -539,24 +547,24 @@ object WearSync2 {
      * display, or a change of them the watch has not had, and the flag that starts
      * history repair on a watch that has heard none for a while.
      */
-    private fun pushCarriesMore(serial: String): Boolean = !Applic.isWearable && (
+    private fun pushCarriesMore(serial: String): Boolean =
         CalibrationAccess.shouldFreezeDisplayedValues() ||
             pendingSealSyncFromSec.get() != Long.MAX_VALUE ||
             System.currentTimeMillis() - (servedToWatchMs[serial.lowercase()] ?: 0L) >= BOTH_READ_PUSH_INTERVAL_MS
-        )
 
+    /**
+     * [unlessWatchReadIt]: the phone's routine push of a sensor both devices
+     * read, left out when the watch has said it read the newest of these
+     * readings itself ([DirectReadingStatus.phonePushesWhileBothRead]).
+     */
     private fun serveSensorSince(
         serial: String,
         fromSec: Long,
         allowTailInterleave: Boolean = false,
         repair: RepairReply? = null,
         liveTail: Boolean = false,
+        unlessWatchReadIt: Boolean = false,
     ): Boolean {
-        // Calibrations live on the phone; the watch must not echo back the
-        // anchors it was given or the two would fight over the revision.
-        // The regular request still carries calibration. Repair uses the
-        // exact same source lanes and only adds missing samples.
-        if (!Applic.isWearable && repair == null) sendCalibration(serial)
         // Serve the phone's authoritative Room-backed source lanes, not only the
         // native stream. For a managed driver native storage can begin after
         // Room history, which otherwise truncates the watch chart. Calibration
@@ -567,6 +575,25 @@ object WearSync2 {
             .getOrElse { if (repair != null) throw it else emptyList() }
             .filter { it.timestamp > 0L && GlucoseValuePlausibility.isPlausibleMgdl(it.value) }
             .sortedBy { it.timestamp }
+        if (unlessWatchReadIt) {
+            val newestMs = points.lastOrNull()?.timestamp ?: 0L
+            val watch = SensorOwnershipRuntime.peerDirectReading(serial)
+            val push = DirectReadingStatus.phonePushesWhileBothRead(watch, newestMs)
+            if (doLog && newestMs > 0L) {
+                Log.i(
+                    LOG_ID,
+                    "$serial newest=${newestMs / 1000L} watch direct=" +
+                        (if (watch.known) "${watch.lastMs / 1000L}" else "unknown") + ": " +
+                        if (push) "pushed, the watch has not said it read it" else "not pushed, the watch read it",
+                )
+            }
+            if (!push) return true
+        }
+        // Calibrations live on the phone; the watch must not echo back the
+        // anchors it was given or the two would fight over the revision.
+        // The regular request still carries calibration. Repair uses the
+        // exact same source lanes and only adds missing samples.
+        if (!Applic.isWearable && repair == null) sendCalibration(serial)
         if (repair != null) {
             val missing = repair.request.missing(serial, points.asSequence().map { it.timestamp / 1000L })
             if (missing.isEmpty()) return true
