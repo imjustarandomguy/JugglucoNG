@@ -51,6 +51,7 @@ methods = '\n'.join(method(s) for s in [
     'private void authenticate(', 'static private boolean equalpart(',
     'static boolean    createBond(', 'private void resetCerts(', 'private void resetconnect(',
     'private    void getdata(', 'private long warmupMsec(', 'private boolean isWarmupReading(', 'private static String hexBytes(',
+    'private void askGlucoseAgain(',
     'private void docmd0(', 'private void requestAuth(', 'public int getAuthSlot(',
     'public synchronized boolean changeAuthSlot(', 'public String mygetDeviceName(',
 ])
@@ -116,7 +117,8 @@ class SuperGattCallback {
     public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){}
     boolean discover(BluetoothGatt g){payloadCalls++;return true;}
     void tryer(Runnable r){r.run();}void enableIndication(BluetoothGatt g,BluetoothGattCharacteristic c){}
-    void askbackfill(){}void syncBackfillToRoom(){}void noteBackfillRecords(byte[] v){}void write(int which,byte[] value){lastWrite=value;}
+    void askbackfill(){}void syncBackfillToRoom(){}void noteBackfillRecords(byte[] v){}
+    int glucoseRequests;void write(int which,byte[] value){lastWrite=value;if(which==0&&value.length==1&&value[0]==0x4E)glucoseRequests++;}
     void cmd(BluetoothGatt g,int num){}
     void enableGattDescriptor(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){}
     void getcert(byte[] v){payloadCalls++;}void handleGlucoseResult(long res,long time){
@@ -249,6 +251,8 @@ class Applic extends Context {
         }
         void runLast(){Scheduled s=queued.remove(queued.size()-1);s.task.run();}
         void clear(){queued.clear();}
+        long lastDelay(){return queued.isEmpty()?-1:queued.get(queued.size()-1).delayMs;}
+        Runnable lastTask(){return queued.get(queued.size()-1).task;}
     }
     static Scheduler scheduler=new Scheduler();
     void redraw(){}
@@ -267,6 +271,57 @@ public class DexGattCallback extends SuperGattCallback {
     private final byte[] random8=new byte[8];
 '''+fields+methods+r'''
     static void check(boolean b,String message){if(!b)throw new AssertionError(message);}
+    static void previousReadingAskedAgain() {
+        for(boolean wear:new boolean[]{false,true}) {
+            // The reading already published comes back: not published again, asked for twice more.
+            DexGattCallback cb=fresh();isWearable=wear;BluetoothGatt gatt=cb.mBluetoothGatt;
+            cb.onConnectionStateChange(gatt,0,2);cb.publishedSampleMs=System.now-300000;
+            Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==0&&Applic.scheduler.lastDelay()==1000&&cb.datatime==System.now,"reading already published counted again or not asked again");
+            System.now+=1000;Applic.scheduler.lastTask().run();check(cb.glucoseRequests==1,"glucose not asked again");
+            cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==0&&Applic.scheduler.lastDelay()==1000,"second ask missing");
+            System.now+=1000;Applic.scheduler.lastTask().run();check(cb.glucoseRequests==2,"glucose not asked a second time");
+            cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==0&&Applic.scheduler.lastDelay()==10,"asked more than twice, or published the reading it had");
+            cb.onConnectionStateChange(gatt,19,0);System.now+=300000;cb.connectDevice(0);gatt=cb.mBluetoothGatt;
+            cb.onConnectionStateChange(gatt,0,2);cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(Applic.scheduler.lastDelay()==1000,"a new session did not ask again");
+
+            // The new value is ready a second later: published with its own time.
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;
+            cb.onConnectionStateChange(gatt,0,2);cb.publishedSampleMs=System.now-300000;
+            Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            System.now+=1000;Applic.scheduler.lastTask().run();
+            Natives.sampleAge=3000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==1&&cb.lastPublishedTime==System.now-3000&&cb.publishedSampleMs==System.now-3000
+                &&Applic.scheduler.lastDelay()==10,"fresh reading after asking again not published");
+
+            // An old reading this device lacks is published at once, and the new one still asked for.
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;
+            cb.onConnectionStateChange(gatt,0,2);cb.publishedSampleMs=System.now-600000;
+            Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==1&&Applic.scheduler.lastDelay()==1000,"missed reading dropped, or the new one not asked for");
+
+            // Gone before the second ask: nothing is written on a closed link.
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;
+            cb.onConnectionStateChange(gatt,0,2);cb.publishedSampleMs=System.now-300000;
+            Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            Runnable ask=Applic.scheduler.lastTask();cb.onConnectionStateChange(gatt,19,0);ask.run();
+            check(cb.glucoseRequests==0,"asked again on a closed link");
+
+            // A fresh reading or a failed one is never asked for again.
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;cb.onConnectionStateChange(gatt,0,2);
+            Natives.sampleAge=4000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==1&&Applic.scheduler.lastDelay()==10,"fresh reading asked again");
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;cb.onConnectionStateChange(gatt,0,2);
+            Natives.result=0;Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(Applic.scheduler.lastDelay()==10,"failed reading asked again");
+            cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;cb.onConnectionStateChange(gatt,0,2);
+            Natives.packetStatus=2;Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+            check(cb.payloadCalls==0&&cb.publishedSampleMs==0&&Applic.scheduler.lastDelay()==10,"display-only packet published, counted or asked again");
+        }
+    }
     static DexGattCallback fresh(){
         Applic.prefs=new Prefs();Applic.alarms=new AlarmManager();
         Applic.power=new PowerManager();Applic.scheduler.clear();PowerManager.releases=0;Applic.ui.clear();BluetoothDevice.bondState=BOND_BONDED;
@@ -715,7 +770,7 @@ public class DexGattCallback extends SuperGattCallback {
         cb=fresh();current=cb.mBluetoothGatt;current.discoveryResult=false;cb.bonded();Applic.runUi();check(cb.disconnects==1,"current discovery failure lost recovery");
         publicationAndTeardownFinish(false);publicationAndTeardownFinish(true);stableRosterSnapshots();
         preservesBondBeforeFirstReading();recognizesVerifiedSensor();quietReconnectsRespectReceptionAndSampleTime();
-        shortReconnectWaits();idleAlarmShortReconnects();
+        shortReconnectWaits();idleAlarmShortReconnects();previousReadingAskedAgain();
         authSlots();
         challengeReplies();
         // mygetDeviceName: persisted name after restart, blank mDeviceName ignored, SecurityException never leaks.
@@ -733,7 +788,7 @@ public class DexGattCallback extends SuperGattCallback {
         check(Natives.stored.equals(unnamed.mygetDeviceName()),"SecurityException leaked when persisted name absent");
         unnamed.mActiveDeviceAddress=null;
         check("?".equals(unnamed.mygetDeviceName()),"missing address did not fall back to ?");
-        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, auth slots, bond/challenge guards, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
+        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, the reading before asked again, auth slots, bond/challenge guards, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
     }
 }
 '''
