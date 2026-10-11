@@ -27,7 +27,6 @@ import tk.glucodata.R
 import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.SensorIdentity
 import tk.glucodata.SensorVisuals
-import tk.glucodata.TrendArrowAngle
 import tk.glucodata.ui.WearSensorSelection
 import java.time.Instant
 
@@ -138,18 +137,7 @@ internal fun multiSensorAt(values: List<MultiSensorValue>, at: Long): List<Multi
 
 internal fun multiSensorText(values: List<MultiSensorValue>, arrows: Boolean): String =
     values.joinToString(" · ") { value ->
-        val rate = if (arrows) value.reading?.rate else null
-        val rotation = rate?.let { -TrendArrowAngle.rotationDegrees(it) } ?: 0f
-        val arrow = if (rate == null || !rate.isFinite()) "" else when {
-            rate > 2f -> "↑↑"
-            rotation >= 67.5f -> "↑"
-            rotation >= 22.5f -> "↗"
-            rate < -2f -> "↓↓"
-            rotation <= -67.5f -> "↓"
-            rotation <= -22.5f -> "↘"
-            else -> "→"
-        }
-        value.text + arrow
+        value.text + trendArrowText(if (arrows) value.reading?.rate else null)
     }
 
 abstract class MultiSensorComplicationBase : SuspendingTimelineComplicationDataSourceService() {
