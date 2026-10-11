@@ -1,5 +1,6 @@
 package tk.glucodata.ui
 
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -48,6 +49,77 @@ class LegacySensorStatusPolicyTests {
         assertEquals(22, dexcomWarmupRemainingMinutes(0x40, start, now, 62, "Warming Up"))
         for (status in listOf("Sensor Error", "Replace Sensor?", "Sensor Ended")) {
             assertNull(dexcomWarmupRemainingMinutes(0x40, start, now, 62, status))
+        }
+    }
+
+    private val minute = 60_000L
+
+    private fun awaitsFirstReading(
+        elapsedMs: Long,
+        warmupMinutes: Int = 30,
+        nativeStatus: String = "",
+        heard: Boolean = true,
+        lastReadingMs: Long = 0L,
+        kind: Int = 0x40,
+        startMs: Long = start,
+    ) = dexcomAwaitsFirstReading(kind, startMs, start + elapsedMs, warmupMinutes, nativeStatus, heard, lastReadingMs)
+
+    @Test fun dexcomWaitsForTheFirstReadingInsteadOfReportingALoss() {
+        assertFalse("still warming up", awaitsFirstReading(30 * minute - 1))
+        assertTrue(awaitsFirstReading(30 * minute))
+        assertTrue(awaitsFirstReading(45 * minute - 1))
+        // Past the grace period the silence is a real loss again.
+        assertFalse(awaitsFirstReading(45 * minute))
+        // A sensor never reached is left to the Bluetooth status after its warm-up.
+        assertFalse(awaitsFirstReading(31 * minute, heard = false))
+    }
+
+    @Test fun dexcomFirstReadingWaitFollowsTheSensorsWarmupLength() {
+        assertFalse(awaitsFirstReading(40 * minute, warmupMinutes = 62))
+        assertTrue(awaitsFirstReading(62 * minute, warmupMinutes = 62))
+        assertTrue(awaitsFirstReading(77 * minute - 1, warmupMinutes = 62))
+        assertFalse(awaitsFirstReading(77 * minute, warmupMinutes = 62))
+        // A record that carries no length has the 30 minutes of a 10-day sensor.
+        assertTrue(awaitsFirstReading(30 * minute, warmupMinutes = 0))
+        assertFalse(awaitsFirstReading(45 * minute, warmupMinutes = 0))
+    }
+
+    @Test fun dexcomFirstReadingWaitStartsWhereTheCountdownEnds() {
+        for (warmup in listOf(30, 62)) for (elapsed in 0L until warmup * minute + 15 * minute step minute) {
+            val counting = dexcomWarmupRemainingMinutes(0x40, start, start + elapsed, warmup, "") != null
+            assertEquals("$warmup min, ${elapsed / minute} in", !counting, awaitsFirstReading(elapsed, warmup))
+        }
+    }
+
+    @Test fun dexcomReadingEndsTheWaitAtOnce() {
+        assertFalse(awaitsFirstReading(31 * minute, lastReadingMs = start + 31 * minute))
+        assertFalse(awaitsFirstReading(35 * minute, lastReadingMs = start + 28 * minute))
+    }
+
+    @Test fun dexcomFirstReadingWaitPreservesNativeErrorsAndEndedStatus() {
+        assertTrue(awaitsFirstReading(31 * minute, nativeStatus = "Warming Up"))
+        for (status in listOf("Sensor Error", "Replace Sensor?", "Sensor Ended")) {
+            assertFalse(awaitsFirstReading(31 * minute, nativeStatus = status))
+        }
+    }
+
+    @Test fun firstReadingWaitNeedsADexcomWithAKnownStart() {
+        assertFalse(awaitsFirstReading(31 * minute, startMs = 0L))
+        assertFalse(awaitsFirstReading(-1L))
+        assertFalse(awaitsFirstReading(31 * minute, kind = 3))
+    }
+
+    @Test fun everyLocaleWithTheWarmupStatusHasTheFirstReadingStatus() {
+        val res = listOf("src/main/res", "Common/src/main/res").map(::File).first { it.isDirectory }
+        val locales = res.listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
+            .map { File(it, "strings.xml") }
+            .filter { it.isFile && it.readText().contains("name=\"status_ready_in_minutes\"") }
+        assertTrue("expected the default locale and the translations", locales.size >= 15)
+        for (file in locales) {
+            assertTrue(
+                "${file.parentFile.name}: status_waiting_for_first_reading is missing",
+                file.readText().contains("name=\"status_waiting_for_first_reading\""),
+            )
         }
     }
 

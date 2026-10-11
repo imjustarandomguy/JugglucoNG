@@ -1460,6 +1460,7 @@
     <string name="invalid_interval">Valor de intervalo inválido</string>
     <string name="status_waiting_for_connection">Aguardando conexão</string>
     <string name="status_ready_in_minutes">Sensor pronto em %1$d minutos.</string>
+    <string name="status_waiting_for_first_reading">Aguardando a primeira leitura</string>
     <string name="navigate_back">Voltar</string>
     <string name="nightscout_upload_title">Envio para Nightscout</string>
     <string name="nightscout_upload_active">Enviando em segundo plano</string>

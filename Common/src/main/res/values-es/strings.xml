@@ -1909,6 +1909,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="invalid_interval">Valor de intervalo inválido</string>
      <string name="status_waiting_for_connection">Esperando conexión</string>
      <string name="status_ready_in_minutes">Sensor listo en %1$d minutos.</string>
+    <string name="status_waiting_for_first_reading">Esperando la primera lectura</string>
      <string name="range_custom">Personalizado</string>
      <string name="stats_patterns">Patrones</string>
      <string name="stats_no_readings_in_range">Sin lecturas disponibles en este rango de tiempo.</string>
