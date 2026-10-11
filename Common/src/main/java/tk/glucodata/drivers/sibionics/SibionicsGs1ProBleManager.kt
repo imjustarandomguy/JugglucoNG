@@ -1215,7 +1215,7 @@ class SibionicsGs1ProBleManager(
     }
 
     private fun toDisplay(mgdl: Float): Float =
-        if (Applic.unit == 1) mgdl / SibionicsConstants.MGDL_PER_MMOLL else mgdl
+        tk.glucodata.ui.util.GlucoseFormatter.displayFromMgDl(mgdl, Applic.unit == 1)
 
     /**
      * Persist decided progress (watermark + floor anchor + pending

@@ -78,7 +78,6 @@ class Libre3BleManager(sensorId: String) :
         private const val HISTORY_DUPLICATE_WINDOW_MS = 150_000L
         /** After this many complete rounds of every identity being refused, stop until the user acts. */
         private const val MAX_IDENTITY_ROUNDS = 2
-        private const val MGDL_PER_MMOL = 18.0182f
         /** Full Libre 3 Plus lifetime plus headroom; matches the family-specific native mirror. */
         private const val NATIVE_WINDOW_MINUTES = 32 * 24 * 60
         private const val NATIVE_WINDOW_SECONDS = NATIVE_WINDOW_MINUTES * 60L
@@ -308,7 +307,7 @@ class Libre3BleManager(sensorId: String) :
         val mgdl = lastReadingMgdl
         if (at <= 0L || !mgdl.isFinite()) return null
         if (maxAgeMillis > 0L && System.currentTimeMillis() - at > maxAgeMillis) return null
-        val display = if (Applic.unit == 1) mgdl / MGDL_PER_MMOL else mgdl
+        val display = tk.glucodata.ui.util.GlucoseFormatter.displayFromMgDl(mgdl, Applic.unit == 1)
         return ManagedSensorCurrentSnapshot(at, display, rate = lastRate, sensorGen = SENSOR_GEN)
     }
 
@@ -942,7 +941,7 @@ class Libre3BleManager(sensorId: String) :
                 runCatching { Natives.wakeLibreviewForLiveReading() }.onFailure { Log.stack(TAG, "LibreView wake", it) }
                 runCatching { Natives.wakestreamonly() }.onFailure { Log.stack(TAG, "Clone wake", it) }
             }
-            val display = if (Applic.unit == 1) mgdl / MGDL_PER_MMOL else mgdl
+            val display = tk.glucodata.ui.util.GlucoseFormatter.displayFromMgDl(mgdl, Applic.unit == 1)
             // Stock lane: the sensor's own value, before this app's optional software calibration.
             SuperGattCallback.processExternalCurrentReading(
                 sensorId,

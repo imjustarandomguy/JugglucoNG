@@ -108,8 +108,6 @@ class MedtrumBleManager(
          */
         private const val KEEPALIVE_MS = 30_000L
 
-        private const val MGDL_PER_MMOL = 18.0182f
-
         private val ARCHIVE_EXECUTOR: java.util.concurrent.Executor =
             java.util.concurrent.Executors.newSingleThreadExecutor { r ->
                 Thread(r, "Medtrum-calibration-archive").apply { isDaemon = true }
@@ -117,7 +115,7 @@ class MedtrumBleManager(
 
         /** The live reading in display units, as a stock lane (calibrated once downstream). */
         internal fun liveLane(glucoseMgdl: Float, unit: Int): LiveReadingLanes =
-            LiveReadingLanes.stock(if (unit == 1) glucoseMgdl / MGDL_PER_MMOL else glucoseMgdl, Float.NaN)
+            LiveReadingLanes.stockFromMgdl(glucoseMgdl, Float.NaN, unit == 1)
 
         /** Seconds between 2014-01-01 local and the Unix epoch start used by calibrateTime. */
         private val MEDTRUM_EPOCH_MS: Long = run {
