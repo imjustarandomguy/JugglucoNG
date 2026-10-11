@@ -199,12 +199,16 @@ class JournalUploadRaceTests {
         assertEquals("only the post-write ID lookup ran", 2, server.v1Reads)
 
         server.refuseV1Writes = true
-        val receiveFloor = JournalTreatmentUploader::class.java.getDeclaredField("receiveFloor")
+        val receiveSchedule = JournalTreatmentUploader::class.java.getDeclaredField("receiveSchedule")
             .apply { isAccessible = true }
-            .get(JournalTreatmentUploader) as JournalTreatmentUploader.ReceiveFloor
+            .get(JournalTreatmentUploader) as JournalTreatmentUploader.ReceiveSchedule
         val receiveInterval = Duration.ofMinutes(5)
-        // The handler uses Android's clock, while the receive floor uses wall time.
-        receiveFloor.recordRead("v1 ${server.url}", System.currentTimeMillis() - receiveInterval.toMillis())
+        // The handler uses Android's clock, while the receive schedule uses wall time.
+        receiveSchedule.recordRead(
+            JournalTreatmentUploader.ReceiveRead.FULL,
+            "v1 ${server.url}",
+            System.currentTimeMillis() - receiveInterval.toMillis()
+        )
         val wakesBeforeReceive = UploadRaceNatives.wakes
         shadowOf(Looper.getMainLooper()).idleFor(receiveInterval)
         assertEquals(wakesBeforeReceive + 1, UploadRaceNatives.wakes)
