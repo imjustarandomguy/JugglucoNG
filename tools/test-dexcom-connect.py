@@ -30,9 +30,10 @@ def method(signature, source=source):
 
 methods = '\n'.join(method(s) for s in [
     'public DexGattCallback(', 'private void preferBackgroundConnect(',
-    'protected boolean useAutoConnect(', 'private boolean reconnectsInBackground(',
+    'protected boolean useAutoConnect(', 'private boolean bondedHere(', 'private boolean reconnectsInBackground(',
     'protected long connectionAttemptTimeoutMillis(',
     'protected void onConnectionAttemptTimeout(', 'public synchronized boolean connectDevice(',
+    'private boolean connectNow(',
     'private static boolean canUseIdleAlarmForShortReconnect(', 'private void acquireReconnectLock(',
     'private void waitShortReconnect(', 'private void runShortReconnect(',
     'protected synchronized void pendingConnectEnded(', 'private synchronized void cancelShortReconnect(',
@@ -96,7 +97,7 @@ class SuperGattCallback {
     volatile String mDeviceName;
     long[] constatchange={0,0}, wrotepass={0,0};
     BluetoothGatt mBluetoothGatt;BluetoothDevice mActiveBluetoothDevice=new BluetoothDevice();
-    int directCalls, closes, rescans, disconnects, dataCommands;
+    int directCalls, closes, rescans, disconnects, dataCommands, scans;
     boolean scheduledConnect;
     static Applic app=Applic.app;
     long executorDelay=-1;
@@ -106,7 +107,9 @@ class SuperGattCallback {
     protected void onConnectionAttemptTimeout(){}
     protected synchronized boolean connectScheduled(){return scheduledConnect;}
     protected void pendingConnectEnded(){}
+    // As the base class: without a device to dial, a scan looks for it.
     public synchronized boolean connectDevice(long delay){
+        if(mActiveBluetoothDevice==null){scans++;foundtime=0;return false;}
         directCalls++;executorDelay=delay;mBluetoothGatt=new BluetoothGatt();return true;
     }
     public void close(){closes++;mBluetoothGatt=null;}
@@ -320,6 +323,48 @@ public class DexGattCallback extends SuperGattCallback {
             cb=fresh();isWearable=wear;gatt=cb.mBluetoothGatt;cb.onConnectionStateChange(gatt,0,2);
             Natives.packetStatus=2;Natives.sampleAge=300000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
             check(cb.payloadCalls==0&&cb.publishedSampleMs==0&&Applic.scheduler.lastDelay()==10,"display-only packet published, counted or asked again");
+        }
+    }
+    static void unbondedG7ConnectsLikeAFirstPairing() {
+        for(boolean wear:new boolean[]{false,true}) {
+            // Bonded here: the background preference and the stored address stay in use.
+            DexGattCallback cb=fresh();isWearable=wear;cb.preferBackgroundConnect("test");
+            cb.close();int calls=cb.directCalls;
+            check(cb.useAutoConnect()&&cb.connectionAttemptTimeoutMillis()==0,"bonded G7 lost its background connect");
+            cb.connectDevice(0);
+            check(cb.directCalls==calls+1&&cb.scans==0&&cb.mActiveBluetoothDevice!=null,"bonded G7 scanned instead of dialling");
+
+            // Its bond removed: never the background connect, which cannot complete without a bond.
+            cb=fresh();isWearable=wear;cb.preferBackgroundConnect("test");cb.close();calls=cb.directCalls;
+            BluetoothDevice.bondState=BOND_NONE;
+            check(!cb.useAutoConnect()&&cb.connectionAttemptTimeoutMillis()==45000,"unbonded G7 kept the background connect");
+            check(!cb.reconnectsInBackground(),"unbonded G7 skipped its next-slot alarm");
+            // Only its stored address known: a scan finds it first, as on a first pairing.
+            cb.connectDevice(0);
+            check(cb.directCalls==calls&&cb.scans==1&&cb.mActiveBluetoothDevice==null
+                &&Natives.stored.equals(cb.mActiveDeviceAddress),"unbonded G7 dialled its stored address instead of scanning");
+            // The scan found it: dialled directly, and pairing goes on from the connection.
+            cb.foundtime=System.now;cb.mActiveBluetoothDevice=new BluetoothDevice();
+            cb.connectDevice(0);
+            check(cb.directCalls==calls+1&&cb.scans==1&&!cb.useAutoConnect(),"G7 the scan found not dialled directly");
+            // A dial between its adverts fails: still direct while it has no bond.
+            cb.onConnectionStateChange(cb.mBluetoothGatt,147,0);
+            check(!cb.useAutoConnect()&&cb.directCalls==calls+2&&cb.scans==1,"failed dial of an unbonded G7 went to the background");
+            // Bonded again: back to the background connect it preferred.
+            BluetoothDevice.bondState=BOND_BONDED;
+            check(cb.useAutoConnect()&&cb.connectionAttemptTimeoutMillis()==0,"bonded G7 lost its preference");
+
+            // The bond this callback removed, before the stack reports it gone.
+            cb=fresh();isWearable=wear;cb.preferBackgroundConnect("test");cb.removedBond=true;cb.close();calls=cb.directCalls;
+            check(!cb.useAutoConnect()&&!cb.reconnectsInBackground(),"G7 whose bond was removed kept the background connect");
+            cb.connectDevice(0);
+            check(cb.scans==1&&cb.directCalls==calls,"G7 whose bond was removed dialled its stored address");
+
+            // The application-wide setting still applies, to a device the scan found.
+            cb=fresh();isWearable=wear;defaultAuto=true;BluetoothDevice.bondState=BOND_NONE;cb.close();
+            check(cb.useAutoConnect(),"application background setting ignored");
+            cb.connectDevice(0);
+            check(cb.scans==1,"unbonded G7 dialled its stored address under the application setting");
         }
     }
     static DexGattCallback fresh(){
@@ -773,6 +818,7 @@ public class DexGattCallback extends SuperGattCallback {
         shortReconnectWaits();idleAlarmShortReconnects();previousReadingAskedAgain();
         authSlots();
         challengeReplies();
+        unbondedG7ConnectsLikeAFirstPairing();
         // mygetDeviceName: persisted name after restart, blank mDeviceName ignored, SecurityException never leaks.
         Natives.savedDeviceName="DXCMAA";
         DexGattCallback named=new DexGattCallback("sensor-N",9);
@@ -788,7 +834,7 @@ public class DexGattCallback extends SuperGattCallback {
         check(Natives.stored.equals(unnamed.mygetDeviceName()),"SecurityException leaked when persisted name absent");
         unnamed.mActiveDeviceAddress=null;
         check("?".equals(unnamed.mygetDeviceName()),"missing address did not fall back to ?");
-        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, the reading before asked again, auth slots, bond/challenge guards, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
+        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, the reading before asked again, auth slots, bond/challenge guards, an unbonded G7 scanned for and dialled directly, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
     }
 }
 '''
