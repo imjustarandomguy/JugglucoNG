@@ -7,7 +7,8 @@ scenarios run the production request encoding and the phone's choice between a
 full serve and the tail, including a watch that must have the full horizon (#862).
 The managed handover replay runs the production history reader, chunk encoder
 and ingestion in both directions, switching deterministic phone/watch fakes.
-It is not a BLE/Data Layer test or two live Android runtimes.
+It is not a BLE/Data Layer test or two live Android runtimes. A device that reads
+a sensor alongside the other (a G7) takes only the slots it lacks.
 Requires kotlinc and java on PATH.
 """
 from pathlib import Path
@@ -29,6 +30,11 @@ def method(signature, source=source):
             depth -= 1
         end += 1
     return source[start:end]
+
+
+def expression(signature):
+    start = source.index(signature)
+    return source[start:source.index('\n\n', start)]
 
 
 kotlin = r'''
@@ -93,14 +99,24 @@ object SensorIdentity {
     fun resolveMainSensor(): String? = null
     fun shouldUseNativeHistorySync(serial: String) = true
     fun resolveNativeHistorySensorNames(serial: String) = listOf(serial)
+    fun invalidateCaches() {}
 }
 object SensorOwnershipRuntime {
     var local = false
+    var alongside = false
+    var syncedNewestMs = 0L
     fun readsLocally(serial: String) = local
+    fun readsAlongside(serial: String) = alongside
+    fun noteSyncedReading(serial: String, newestMs: Long) { syncedNewestMs = newestMs }
+    fun peerDirectReading(serial: String) = DirectReadingFact()
 }
 object VirtualGlucoseSensorBridge {
     data class Reading(val timestampMs: Long, val storageGlucoseMgdl: Float)
 }
+class DirectReadingFact(val known: Boolean = false, val lastMs: Long = 0L)
+object DirectReadingStatus { fun phonePushesWhileBothRead(watch: DirectReadingFact, newestMs: Long) = true }
+object WearPushGate { fun withReading(points: List<GlucosePoint>, reading: Any?, fromMs: Long) = points }
+object Notify { const val glucosetimeout = Long.MAX_VALUE }
 object Natives {
     val start = 1_780_000_000L
     var snapshot: LongArray? = longArrayOf(2, 0, start * 1000, 0, 0, 0)
@@ -125,6 +141,11 @@ object Natives {
     fun getGlucoseHistoryForSensor(serial: String, start: Long): LongArray = watchHistory
         .filterKeys { it > start }.flatMap { (t, v) -> listOf(t, (v.first * 10).toLong(), (v.second * 10).toLong()) }
         .toLongArray()
+    var filledSlots = 0
+    var lastglucose = 0L
+    fun streamSlotsFilled(times: LongArray, serial: String): BooleanArray? =
+        BooleanArray(times.size) { it < filledSlots }
+    fun getSensorIndex(serial: String) = 0
     fun getSensorUiSnapshot(serial: String): LongArray? {
         snapshotReads++
         return snapshot
@@ -134,7 +155,8 @@ object Natives {
         Applic.isWearable && watchOrigin > 0L -> watchOrigin
         else -> (snapshot?.getOrNull(2) ?: 0L) / 1000L
     }
-    fun lastglucosetime() = if (Applic.isWearable) watchHistory.keys.lastOrNull() ?: 0L else 0L
+    fun lastglucosetime() = lastglucose.takeIf { it > 0L }
+        ?: if (Applic.isWearable) watchHistory.keys.lastOrNull() ?: 0L else 0L
     fun importWearGlucoseStreamBatchWithRawTemp(
         times: LongArray, values: FloatArray, raws: FloatArray,
         temps: FloatArray, serial: String, localOwner: Boolean,
@@ -357,6 +379,8 @@ object WearSync2 {
     private const val MAX_SERVED_SENSORS = WearHistoryRepair.MAX_SENSORS
     private fun serveSerials() = Natives.activeSensors().toList()
     private fun isRemovedForRepair(serial: String) = removed
+    private val servedToWatchMs = HashMap<String, Long>()
+    private fun takenReading(serial: String): Any? = null
     val served = ArrayList<Long>()
     private fun serveSince(fromSec: Long, allowTailInterleave: Boolean = false) = served.add(fromSec)
     fun serveOneSensor(serial: String) = serveSensorSince(serial, 0L)
@@ -372,7 +396,8 @@ object WearSync2 {
     private fun existingSensorNameFor(serial: String) =
         if (serial == "full-alias") "3038HVEAD0D" else serial
     private fun shouldIgnoreRemovedSensor(serial: String) = removed
-    private fun emitExchangeOutputsForSyncedReading(serial: String, time: Long, value: Float) {
+    // processPeerReading publishes the reading, exchange outputs included.
+    private fun handlePeerReading(serial: String, time: Long, value: Float, raw: Float) {
         exchangedAt = time
     }
 '''
@@ -387,6 +412,7 @@ kotlin = kotlin.replace('/* SURFACE_REFRESH */',
 kotlin += method('private fun sendCalibration(') + '\n'
 kotlin += source[source.index('    internal fun calibrationPayload('):source.index('    private fun integratesUserCalibration(')]
 kotlin += method('private fun isLibre2NativeSensor(') + '\n'
+kotlin += expression('internal fun isCurrentPeerReading(') + '\n'
 kotlin += method('fun onChunk(') + '\n'
 kotlin += method('internal fun handleChunkNow(') + '\n'
 kotlin += method('internal fun applySealedTrailerFromChunk(') + '\n'
@@ -488,6 +514,29 @@ fun main(args: Array<String>) {
             check(Natives.batches == 1 && NightscoutUploadWake.wakes == 0)
             check(HistorySyncAccess.currentTime == beforeOrigin * 1000L)
             check(HistorySyncAccess.currentValue == 112f && UiRefreshBus.refreshes == 1)
+        }
+        "phone-local-g7", "watch-alongside-g7" -> {
+            // A device reading a G7 alongside the other, itself or not yet,
+            // takes only the slots it lacks and keeps its own readings.
+            Natives.snapshot!![0] = 0x40
+            Natives.filledSlots = 5
+            Natives.lastglucose = (Natives.start + 2922 * 60L) * 1000
+            SensorOwnershipRuntime.alongside = true
+            if (scenario == "phone-local-g7") {
+                SensorOwnershipRuntime.local = true
+            } else {
+                Applic.isWearable = true
+            }
+            WearSync2.onChunk(chunk())
+            check(Natives.batches == 1 && Natives.nativeTimes.size == 3)
+            check(Natives.nativeTimes.first() == Natives.start + 2923 * 60L)
+            val newest = (Natives.start + 2925 * 60L) * 1000
+            check(WearSync2.exchangedAt == newest && SensorOwnershipRuntime.syncedNewestMs == newest)
+            if (Applic.isWearable) {
+                check(HistorySyncAccess.historyTimes.isEmpty())
+            } else {
+                check(HistorySyncAccess.historyTimes.size == 3 && HistorySyncAccess.currentTime == newest)
+            }
         }
         "local-owner", "phone-managed-owner", "watch-native-owner", "removed", "companion-disabled" -> {
             when (scenario) {
@@ -911,6 +960,7 @@ scenarios = [
     'phone-libre2', 'phone-alias', 'watch-libre2', 'phone-libre3',
     'phone-sibionics', 'phone-managed', 'phone-managed-family', 'phone-unknown',
     'phone-short-snapshot', 'phone-native-rejection', 'local-owner', 'phone-managed-owner', 'watch-native-owner',
+    'phone-local-g7', 'watch-alongside-g7',
     'managed-watch-handover', 'managed-watch-disconnect', 'managed-watch-stale', 'removed', 'companion-disabled',
     'request-encoding', 'request-serving', 'legacy-watch-correction', 'libre3-fill-in-correction', 'fresh-watch-origin',
     'older-peer-partial-backfill', 'history-repair', 'disable-repair-after-calibration', 'disable-repair-before-receipt',
