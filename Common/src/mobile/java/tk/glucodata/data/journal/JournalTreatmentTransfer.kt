@@ -588,7 +588,8 @@ object JournalTreatmentTransfer {
                 val intensity = JournalIntensity.fromStorage(entry.intensity)
                 if (intensity != null && intensity != server.intensity) fields.put("intensity", intensity.storageValue)
             }
-            JournalEntryType.NOTE, JournalEntryType.BLOOD_PRESSURE -> Unit
+            // A temporary basal is imported from AAPS: like a note, only its note can be edited here.
+            JournalEntryType.NOTE, JournalEntryType.TEMP_BASAL, JournalEntryType.BLOOD_PRESSURE -> Unit
         }
         val note = entry.note.normalizedNote()
         if (note != server.note.normalizedNote()) {
