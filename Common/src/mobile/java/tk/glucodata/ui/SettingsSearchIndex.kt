@@ -357,6 +357,8 @@ internal object SettingsSearchIndex {
             anchor = SettingsSearchAnchors.QUIET_WINDOW),
         SettingsSearchEntry(R.string.preemptive_snooze, ALERTS, Symbols.SnoozeFilled, E, route("settings/alerts"),
             anchor = row(R.string.preemptive_snooze)),
+        SettingsSearchEntry(R.string.alarm_history, ALERTS, Symbols.HistoryFilled, E, route("settings/alerts/history"),
+            keywords = listOf(R.string.alarm_history_desc)),
         SettingsSearchEntry(R.string.talker, ALERTS, Symbols.VolumeUpFilled, E, route("settings/alerts/talker"),
             keywords = listOf(R.string.speakglucose, R.string.voice_readings, R.string.voice_volume_title),
             terms = listOf("TTS", "volume", "loud")),
