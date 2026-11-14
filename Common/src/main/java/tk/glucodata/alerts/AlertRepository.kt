@@ -48,7 +48,9 @@ object AlertRepository {
     // instance, while a process-wide lazy would keep a stale one if Applic.app is
     // replaced (e.g. between test environments).
     private val prefs: SharedPreferences
-        get() = Applic.app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        get() = PersonalPersistentLowIdMove.moveOnce(
+            Applic.app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        )
     
     // Keys for SharedPreferences
     private fun keyEnabled(type: AlertType) = "alert_${type.id}_enabled"
