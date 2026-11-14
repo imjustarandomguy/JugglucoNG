@@ -1903,7 +1903,7 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="wear_claim_state_phone_owns">Senzor vlastní telefón</string>
     <string name="wear_claim_state_requesting">Hodinky žiadajú senzor</string>
     <string name="wear_claim_state_connected">Hodinky sú pripojené k senzoru</string>
-    <string name="wear_stop_reading_on_watch">Zastaviť čítanie v hodinkách</string>
+    <string name="wear_read_on_watch">Čítať v hodinkách</string>
     <string name="direct_status_phone_and_watch">Telefón + hodinky</string>
     <string name="direct_status_phone">Telefón</string>
     <string name="direct_status_watch">Hodinky</string>

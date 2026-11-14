@@ -1489,7 +1489,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_claim_state_phone_owns">Le téléphone contrôle le capteur</string>
     <string name="wear_claim_state_requesting">La montre demande le capteur</string>
     <string name="wear_claim_state_connected">Montre connectée au capteur</string>
-    <string name="wear_stop_reading_on_watch">Arrêter la lecture sur la montre</string>
+    <string name="wear_read_on_watch">Lire sur la montre</string>
     <string name="direct_status_phone_and_watch">Téléphone + montre</string>
     <string name="direct_status_phone">Téléphone</string>
     <string name="direct_status_watch">Montre</string>

@@ -1905,7 +1905,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="wear_claim_state_phone_owns">El teléfono posee el sensor</string>
      <string name="wear_claim_state_requesting">El reloj solicita el sensor</string>
      <string name="wear_claim_state_connected">El reloj conectado al sensor</string>
-     <string name="wear_stop_reading_on_watch">Detener la lectura en el reloj</string>
+     <string name="wear_read_on_watch">Leer en el reloj</string>
      <string name="direct_status_phone_and_watch">Teléfono + reloj</string>
      <string name="direct_status_phone">Teléfono</string>
      <string name="direct_status_watch">Reloj</string>
