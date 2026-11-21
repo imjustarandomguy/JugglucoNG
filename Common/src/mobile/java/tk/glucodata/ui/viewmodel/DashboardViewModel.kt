@@ -2342,12 +2342,14 @@ class DashboardViewModel(
     }
 
     fun setJournalInsulinLibraryEnabled(enabled: Boolean) {
+        val context = tk.glucodata.Applic.app
         mutateDashboardSetting {
-            val context = tk.glucodata.Applic.app
             val prefs = context.getSharedPreferences("tk.glucodata_preferences", android.content.Context.MODE_PRIVATE)
             prefs.edit().putBoolean(JOURNAL_INSULIN_LIBRARY_KEY, enabled).apply()
             _journalInsulinLibraryEnabled.value = enabled
         }
+        // "Log insulin" on the glucose notification comes and goes with it.
+        refreshNotificationPredictionSurfaces(context)
     }
 
     fun setJournalFoodOnlineEnabled(enabled: Boolean) {
@@ -2807,6 +2809,7 @@ class DashboardViewModel(
     fun saveJournalEntry(input: JournalEntryInput) {
         viewModelScope.launch {
             journalRepository.upsertEntry(input)
+            tk.glucodata.journal.InsulinReminders.onEntriesSaved(tk.glucodata.Applic.app, listOf(input))
         }
     }
 
