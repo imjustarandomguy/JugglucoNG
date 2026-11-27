@@ -164,6 +164,8 @@ class Natives {
     static int getSensorWarmupMinutes(long ptr){return warmupMinutes;}
     static void dexEndBackfill(long ptr){}
     static String savedDeviceName;
+    static int wakeBackups;
+    static void wakebackup(){wakeBackups++;}
     static String getDeviceAddress(long p,boolean fresh){return fresh?null:stored;}
     static String dexGetDeviceName(long p){return savedDeviceName;}
     static long lastglucosetime(){return lastGlucose<0?System.currentTimeMillis():lastGlucose;}
@@ -252,7 +254,8 @@ class Applic extends Context {
     void redraw(){}
     static List<Runnable> ui=new ArrayList<>();static void RunOnUiThread(Runnable r){ui.add(r);}
     static void runUi(){for(Runnable r:new ArrayList<>(ui))r.run();ui.clear();}
-    Prefs getSharedPreferences(String s,int mode){return prefs;}static void wakemirrors(){}
+    static int wakeMirrors;
+    Prefs getSharedPreferences(String s,int mode){return prefs;}static void wakemirrors(){wakeMirrors++;}
 }
 class SensorBluetooth {
     static SensorBluetooth blueone=new SensorBluetooth();
@@ -271,7 +274,7 @@ public class DexGattCallback extends SuperGattCallback {
         defaultAuto=false;alarmClock=false;isWearable=false;CloneSensorRegistry.clone=false;SensorOwnershipRuntime.blocked=false;
         Natives.lastGlucose=-1;Natives.aesSuccess=true;Natives.resets=0;Natives.authenticated=true;
         Natives.sampleAge=0;Natives.result=100;Natives.saveName=false;Natives.packetStatus=0;System.now=1_760_000_000_000L;
-        Natives.warmupMinutes=30;
+        Natives.warmupMinutes=30;Natives.wakeBackups=0;Applic.wakeMirrors=0;
         DexGattCallback cb=new DexGattCallback("sensor-A",1);PowerManager.owner=cb;cb.connectDevice(0);return cb;
     }
     static boolean waitsUnderLock(DexGattCallback cb,long delayMs){
@@ -662,6 +665,7 @@ public class DexGattCallback extends SuperGattCallback {
         check(cb.useAutoConnect(),"missing old disconnect prevented new-attempt fallback");
         cb=fresh();first=cb.mBluetoothGatt;cb.datatime=System.currentTimeMillis();cb.justdata=true;cb.onConnectionStateChange(first,19,0);
         check(cb.useAutoConnect()&&waitsUnderLock(cb,7000)&&cb.directCalls==1,"data reconnect did not use short quiet wait");
+        check(Natives.wakeBackups==1&&Applic.wakeMirrors==0,"data disconnect sent legacy Wear /wake instead of waking backup only");
         cb=fresh();first=cb.mBluetoothGatt;cb.justdata=true;cb.lastDataInvalidDuringWarmup=true;cb.lastWarmupRetryAt=System.currentTimeMillis()+600000;cb.onConnectionStateChange(first,19,0);
         check(Applic.alarms.scheduled==1&&cb.directCalls==1,"warmup used executor timer");
         cb=fresh();cb.close();calls=cb.directCalls;cb.connectDevice(300000);

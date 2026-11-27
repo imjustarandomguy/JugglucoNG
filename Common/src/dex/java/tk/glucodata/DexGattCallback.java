@@ -507,7 +507,10 @@ private boolean connected=false;
                     if(justdata) {
                         // After a data response the sensor is quiet until its next slot.
                         preferBackgroundConnect("data response received");
-                        Applic.wakemirrors();
+                        // Wake TCP/Clone mirrors only. WearSync2 already pushed the reading on
+                        // arrival; sending legacy /wake here woke the watch a second time 3 s
+                        // later for the unused /data mirror.
+                        Natives.wakebackup();
                         final long alreadywaited = tim - datatime;
                         if(lastDataInvalidDuringWarmup) {
                             long stillwait = lastWarmupRetryAt - tim;

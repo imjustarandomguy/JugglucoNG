@@ -72,6 +72,7 @@ class MessageSender(val activity: Context):CapabilityClient.OnCapabilityChangedL
         val previousIds = previous.orEmpty().mapTo(HashSet()) { it.id }
         val reachableIds = ns.mapTo(HashSet()) { it.id }
         if (previousIds != reachableIds) {
+            runCatching { WearSync2.resetCalibrationDedup() }
             if (isWearable) WearSync2.onRepairPeersChanged(reachableIds)
             // Negotiate along with discovery traffic, including when the phone
             // re-enables sync and a watch reading locally has no history request.
@@ -439,6 +440,7 @@ companion object {
         companionEnabledAt = System.currentTimeMillis()
         if (!enabled) shutdownwearos()
         syncNativeWearTransportState(enabled)
+        runCatching { WearSync2.resetCalibrationDedup() }
         SensorOwnershipRuntime.onCompanionEnabledChanged(enabled)
     }
 

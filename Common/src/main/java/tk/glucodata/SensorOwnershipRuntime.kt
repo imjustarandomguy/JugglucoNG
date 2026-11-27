@@ -200,6 +200,54 @@ internal fun resolveYieldWindow(
 }
 
 /**
+ * Whether [SensorOwnershipRuntime] should put a sensor's ownership state on
+ * the wire during a periodic announce pass.
+ *
+ * Transitions always go out immediately. Unchanged active readers repeat at
+ * [autoSwitchHeartbeatMs] under automatic switching; idle peers repeat at
+ * [normalHeartbeatMs] and skip dead historical records with neither a local
+ * driver nor an owning peer.
+ */
+internal fun resolveOwnershipAnnounceDue(
+    owns: Boolean,
+    previousOwns: Boolean?,
+    hasLocalDriver: Boolean,
+    peerOwns: Boolean,
+    autoSwitch: Boolean,
+    elapsedSinceLastMs: Long,
+    autoSwitchHeartbeatMs: Long,
+    normalHeartbeatMs: Long,
+): Boolean {
+    if (previousOwns != null && previousOwns != owns) return true
+    if (previousOwns == null) return owns || hasLocalDriver || peerOwns
+    if (owns) {
+        val heartbeat = if (autoSwitch) autoSwitchHeartbeatMs else normalHeartbeatMs
+        return elapsedSinceLastMs < 0L || elapsedSinceLastMs >= heartbeat
+    }
+    if (!hasLocalDriver && !peerOwns) return false
+    return elapsedSinceLastMs < 0L || elapsedSinceLastMs >= normalHeartbeatMs
+}
+
+internal fun shouldPiggybackOwnershipHeartbeat(
+    autoSwitch: Boolean,
+    owns: Boolean,
+    lastAnnouncedOwns: Boolean?,
+    elapsedSinceLastMs: Long,
+    piggybackAfterMs: Long,
+): Boolean {
+    if (!autoSwitch || !owns) return false
+    if (lastAnnouncedOwns != true) return true
+    return elapsedSinceLastMs < 0L || elapsedSinceLastMs >= piggybackAfterMs
+}
+
+/** Records a failed heartbeat or idle startup announce to bound retries, but never swallows an undelivered transition or ownership claim. */
+internal fun shouldRecordOwnershipAnnounce(
+    previousOwns: Boolean?,
+    owns: Boolean,
+    delivered: Boolean,
+): Boolean = delivered || previousOwns == owns || (previousOwns == null && !owns)
+
+/**
  * Keeps exactly one device reading each sensor, and hands it over when that
  * device stops being able to.
  *
@@ -230,16 +278,15 @@ object SensorOwnershipRuntime {
     private const val PEER_SILENT_AFTER_MS = 2L * ANNOUNCE_HEARTBEAT_MS + 60_000L
 
     /**
-     * Heartbeat used while automatic switching is on.
-     *
-     * Half an hour of silence is a reasonable price for battery when ownership
-     * only ever changes because the user asked it to. It is not when the point
-     * of the setting is that the other device takes over on its own: a watch
-     * left at home would keep the phone off its sensor for the whole timeout.
-     * The user opted into the extra traffic by turning the switch on.
+     * Faster heartbeat used by the active reader while automatic switching is
+     * on. Half an hour of silence is fine when ownership only changes manually,
+     * but not when the other device must take over on its own.
      */
     private const val AUTO_SWITCH_HEARTBEAT_MS = 5L * 60_000L
     private const val AUTO_SWITCH_PEER_SILENT_AFTER_MS = 2L * AUTO_SWITCH_HEARTBEAT_MS + 60_000L
+
+    /** Minimum spacing before a reading push piggybacks an ownership heartbeat. */
+    private const val AUTO_SWITCH_PIGGYBACK_AFTER_MS = 3L * 60_000L
 
     /** How long discovery must find no peer before that counts as it leaving. */
     private const val PEER_UNDISCOVERABLE_GRACE_MS = 30_000L
@@ -602,11 +649,13 @@ object SensorOwnershipRuntime {
         if (!MessageSender.outgoingAllowed()) return
         val now = System.currentTimeMillis()
         val autoSwitch = autoSwitchEnabled()
-        val heartbeat = if (autoSwitch) AUTO_SWITCH_HEARTBEAT_MS else ANNOUNCE_HEARTBEAT_MS
-        // At most one blocking send per pass: an unreachable peer costs the send
-        // its full timeout, and doing that once per sensor would starve the tick
-        // this runs on.
-        var probed = false
+        val peerSilentAfterMs =
+            if (autoSwitch) AUTO_SWITCH_PEER_SILENT_AFTER_MS else PEER_SILENT_AFTER_MS
+        // At most one failed blocking probe per pass: an unreachable peer costs
+        // the send its full timeout, and repeating it per sensor would starve
+        // the tick this runs on.
+        var blockedOnce = false
+        var blockFailed = false
         sensors().forEach { serial ->
             val owns = holdsSensor(serial, now)
             val newest = localReadings[key(serial)] ?: 0L
@@ -614,25 +663,88 @@ object SensorOwnershipRuntime {
             // The reading time changes every minute by nature, so it is not part
             // of what counts as a change; only ownership is.
             val previous = lastAnnounced[id]
-            val dueForHeartbeat = now - (lastAnnouncedAt[id] ?: 0L) >= heartbeat
-            if (previous == owns && !dueForHeartbeat) return@forEach
+            val elapsed = now - (lastAnnouncedAt[id] ?: 0L)
+            val hasLocalDriver = findGatt(serial) != null
+            val peerOwns = peerReportFor(serial)?.let {
+                it.owns && now - it.receivedAtMs <= peerSilentAfterMs
+            } == true
+            if (!resolveOwnershipAnnounceDue(
+                    owns = owns,
+                    previousOwns = previous,
+                    hasLocalDriver = hasLocalDriver,
+                    peerOwns = peerOwns,
+                    autoSwitch = autoSwitch,
+                    elapsedSinceLastMs = elapsed,
+                    autoSwitchHeartbeatMs = AUTO_SWITCH_HEARTBEAT_MS,
+                    normalHeartbeatMs = ANNOUNCE_HEARTBEAT_MS,
+                )
+            ) {
+                return@forEach
+            }
             val payload = encode(serial, owns, newest)
-            if (autoSwitch && !probed) {
-                probed = true
+            val needsDeliveryConfirm = (previous != null && previous != owns) || (previous == null && owns)
+            val delivered = when {
+                blockFailed -> false
+                needsDeliveryConfirm || (!blockedOnce && autoSwitch) -> {
+                    blockedOnce = true
+                    val ok = MessageSender.sendSyncMessageAwait(
+                        WearMessagePath.SYNC2_OWN,
+                        payload,
+                        timeoutSeconds = PROBE_SEND_TIMEOUT_SECONDS,
+                    )
+                    if (!ok) blockFailed = true
+                    if (autoSwitch && ok != peerDeliverable) {
+                        Log.i(LOG_ID, "peer ${if (ok) "reachable again" else "unreachable"}")
+                        peerDeliverable = ok
+                    }
+                    ok
+                }
+                else -> MessageSender.sendSyncMessage(WearMessagePath.SYNC2_OWN, payload)
+            }
+            if (shouldRecordOwnershipAnnounce(previous, owns, delivered)) {
+                lastAnnounced[id] = owns
+                lastAnnouncedAt[id] = now
+            }
+        }
+    }
+
+    /** Piggybacks an active-reader heartbeat onto a reading push that already woke the transport. */
+    @JvmStatic
+    fun piggybackHeartbeat(serial: String?) {
+        val target = serial?.trim()?.takeIf { SensorIdentity.isUsableSensorId(it) } ?: return
+        executor.execute {
+            runCatching {
+                if (!MessageSender.outgoingAllowed() || !autoSwitchEnabled()) return@execute
+                val now = System.currentTimeMillis()
+                val id = key(target)
+                val owns = holdsSensor(target, now)
+                val previous = lastAnnounced[id]
+                val elapsed = now - (lastAnnouncedAt[id] ?: 0L)
+                if (!shouldPiggybackOwnershipHeartbeat(
+                        autoSwitch = true,
+                        owns = owns,
+                        lastAnnouncedOwns = previous,
+                        elapsedSinceLastMs = elapsed,
+                        piggybackAfterMs = AUTO_SWITCH_PIGGYBACK_AFTER_MS,
+                    )
+                ) {
+                    return@execute
+                }
+                val newest = localReadings[id] ?: 0L
                 val delivered = MessageSender.sendSyncMessageAwait(
                     WearMessagePath.SYNC2_OWN,
-                    payload,
+                    encode(target, true, newest),
                     timeoutSeconds = PROBE_SEND_TIMEOUT_SECONDS,
                 )
-                if (delivered != peerDeliverable) {
-                    Log.i(LOG_ID, "peer ${if (delivered) "reachable again" else "unreachable"}")
-                    peerDeliverable = delivered
+                if (delivered) {
+                    if (!peerDeliverable) {
+                        Log.i(LOG_ID, "peer reachable again")
+                        peerDeliverable = true
+                    }
+                    lastAnnounced[id] = true
+                    lastAnnouncedAt[id] = now
                 }
-            } else {
-                MessageSender.sendSyncMessage(WearMessagePath.SYNC2_OWN, payload)
-            }
-            lastAnnounced[id] = owns
-            lastAnnouncedAt[id] = now
+            }.onFailure { Log.stack(LOG_ID, "piggybackHeartbeat($target)", it) }
         }
     }
 

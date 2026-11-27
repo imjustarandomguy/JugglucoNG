@@ -74,6 +74,7 @@ object WearSync2 {
     private val lastServedMs = AtomicLong(0L)
     private val lastServedChunkCount = AtomicLong(0L)
     private val calibrationWireRevision = AtomicLong(0L)
+    private val calibrationDedup = WearCalibrationDedup()
     private val lastDeepServeMs = AtomicLong(0L)
     private val pendingSealSyncFromSec = AtomicLong(Long.MAX_VALUE)
     private val sealSyncScheduled = AtomicBoolean(false)
@@ -105,7 +106,9 @@ object WearSync2 {
         executor.execute {
             if (!liveTailPending.compareAndSet(true, false)) return@execute
             if (MessageSender.peerUnreachable()) return@execute
-            runCatching { serveSince(tailStartSec()) }.onFailure { Log.stack(LOG_ID, "pushTail", it) }
+            runCatching {
+                serveSince(tailStartSec(), forceCalibration = false, piggybackOwnership = true)
+            }.onFailure { Log.stack(LOG_ID, "pushTail", it) }
         }
     }
 
@@ -409,14 +412,27 @@ object WearSync2 {
         )
     }
 
-    private fun serveSince(fromSec: Long, allowTailInterleave: Boolean = false): Boolean {
+    private fun serveSince(
+        fromSec: Long,
+        allowTailInterleave: Boolean = false,
+        forceCalibration: Boolean = true,
+        piggybackOwnership: Boolean = false,
+    ): Boolean {
         if (!wearCompanionEnabled()) return false
         val serials = serveSerials()
         if (serials.isEmpty()) return true
         var allCompleted = true
-        serials.forEach { serial ->
-            if (!serveSensorSince(serial, fromSec, allowTailInterleave)) {
+        for (serial in serials) {
+            if (!serveSensorSince(
+                    serial,
+                    fromSec,
+                    allowTailInterleave = allowTailInterleave,
+                    forceCalibration = forceCalibration,
+                    piggybackOwnership = piggybackOwnership,
+                )
+            ) {
                 allCompleted = false
+                break
             }
         }
         if (!Applic.isWearable) SensorDisplayName.pushIfChanged()
@@ -428,12 +444,21 @@ object WearSync2 {
         fromSec: Long,
         allowTailInterleave: Boolean = false,
         repair: RepairReply? = null,
+        forceCalibration: Boolean = true,
+        piggybackOwnership: Boolean = false,
     ): Boolean {
         // Calibrations live on the phone; the watch must not echo back the
         // anchors it was given or the two would fight over the revision.
         // The regular request still carries calibration. Repair uses the
         // exact same source lanes and only adds missing samples.
-        if (!Applic.isWearable && repair == null) sendCalibration(serial)
+        if (!Applic.isWearable && repair == null) {
+            if (!CalibrationAccess.isCalibrationStateLoaded()) {
+                Log.w(LOG_ID, "skipping calibration serve for $serial: calibrations not loaded yet")
+            } else if (!sendCalibration(serial, force = forceCalibration)) {
+                Log.w(LOG_ID, "calibration send failed for $serial; skipping history serve")
+                return false
+            }
+        }
         // Serve the phone's authoritative Room-backed source lanes, not only the
         // native stream. For a managed driver native storage can begin after
         // Room history, which otherwise truncates the watch chart. Calibration
@@ -517,8 +542,16 @@ object WearSync2 {
             if (allowTailInterleave && !final && liveTailPending.compareAndSet(true, false) &&
                 !MessageSender.peerUnreachable()
             ) {
-                serveSince(tailStartSec(), allowTailInterleave = false)
+                serveSince(
+                    tailStartSec(),
+                    allowTailInterleave = false,
+                    forceCalibration = false,
+                    piggybackOwnership = true,
+                )
             }
+        }
+        if (completed && chunks > 0L && piggybackOwnership) {
+            SensorOwnershipRuntime.piggybackHeartbeat(serial)
         }
         if (repair == null) {
             lastServedChunkCount.set(chunks)
@@ -727,7 +760,13 @@ object WearSync2 {
     private fun existingSensorNameFor(serial: String): String? =
         SensorIdentity.canonicalSensorId(serial)
 
-    private fun sendCalibration(serial: String, nodeId: String? = null): Boolean {
+    /** Clears cached calibration fingerprints when peer reachability or companion state changes. */
+    @JvmStatic
+    fun resetCalibrationDedup() {
+        calibrationDedup.clear()
+    }
+
+    private fun sendCalibration(serial: String, nodeId: String? = null, force: Boolean = true): Boolean {
         // Never publish "no calibration" off the back of a failed load: the watch
         // corrects its own readings from these anchors now, so an empty set it
         // persists would show raw values until something changed.
@@ -735,12 +774,32 @@ object WearSync2 {
             Log.w(LOG_ID, "skipping calibration serve for $serial: calibrations not loaded yet")
             return false
         }
+        val template = calibrationPayload(serial, revision = 0L)
+        if (nodeId != null) {
+            val revision = calibrationWireRevision.updateAndGet { previous ->
+                maxOf(System.currentTimeMillis(), previous + 1L)
+            }
+            val data = WearCalibrationPayload.encode(template.copy(revision = revision))
+            return MessageSender.sendHistoryRepairTo(nodeId, WearMessagePath.SYNC2_CAL, data)
+        }
+        val fingerprint = WearCalibrationPayload.encode(template)
+        val generation = calibrationDedup.currentGeneration()
+        if (!force && !calibrationDedup.shouldSend(serial, fingerprint)) {
+            return true
+        }
         val revision = calibrationWireRevision.updateAndGet { previous ->
             maxOf(System.currentTimeMillis(), previous + 1L)
         }
-        val data = WearCalibrationPayload.encode(calibrationPayload(serial, revision))
-        return if (nodeId == null) MessageSender.sendSyncMessage(WearMessagePath.SYNC2_CAL, data)
-        else MessageSender.sendHistoryRepairTo(nodeId, WearMessagePath.SYNC2_CAL, data)
+        val data = WearCalibrationPayload.encode(template.copy(revision = revision))
+        val delivered = MessageSender.sendSyncMessageAwait(
+            WearMessagePath.SYNC2_CAL,
+            data,
+            timeoutSeconds = 5L,
+        )
+        if (delivered) {
+            calibrationDedup.recordSent(serial, fingerprint, generation)
+        }
+        return delivered
     }
 
     internal fun calibrationPayload(serial: String, revision: Long): WearCalibrationPayload =
@@ -1325,4 +1384,39 @@ object WearSync2 {
         }
         return true
     }
+}
+
+/**
+ * Tracks the last calibration payload sent per sensor so routine reading pushes
+ * do not re-send unchanged calibration state every 5 minutes. A monotonic
+ * generation guards against an in-flight send repopulating the cache after a
+ * concurrent [clear] on peer reconnect or companion toggle.
+ */
+internal class WearCalibrationDedup {
+    private val lastFingerprintBySensor = HashMap<String, ByteArray>()
+    private var generation = 0L
+
+    @Synchronized
+    fun currentGeneration(): Long = generation
+
+    @Synchronized
+    fun shouldSend(serial: String, fingerprint: ByteArray): Boolean {
+        val previous = lastFingerprintBySensor[key(serial)] ?: return true
+        return !previous.contentEquals(fingerprint)
+    }
+
+    @Synchronized
+    fun recordSent(serial: String, fingerprint: ByteArray, expectedGeneration: Long = generation): Boolean {
+        if (expectedGeneration != generation) return false
+        lastFingerprintBySensor[key(serial)] = fingerprint.copyOf()
+        return true
+    }
+
+    @Synchronized
+    fun clear() {
+        generation++
+        lastFingerprintBySensor.clear()
+    }
+
+    private fun key(serial: String): String = serial.trim().uppercase()
 }

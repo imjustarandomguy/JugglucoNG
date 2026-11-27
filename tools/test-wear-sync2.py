@@ -96,7 +96,9 @@ object SensorIdentity {
 }
 object SensorOwnershipRuntime {
     var local = false
+    var piggybacks = 0
     fun readsLocally(serial: String) = local
+    fun piggybackHeartbeat(serial: String?) { piggybacks++ }
 }
 object VirtualGlucoseSensorBridge {
     data class Reading(val timestampMs: Long, val storageGlucoseMgdl: Float)
@@ -306,8 +308,11 @@ object MessageSender {
         return true
     }
     fun sendSyncMessageAwait(path: WearMessagePath, data: ByteArray, timeoutSeconds: Long): Boolean {
-        check(path == WearMessagePath.SYNC2_CHUNK)
-        chunks += data
+        when (path) {
+            WearMessagePath.SYNC2_CHUNK -> chunks += data
+            WearMessagePath.SYNC2_CAL -> calibrations += null to WearCalibrationPayload.decode(data)!!
+            else -> error(path)
+        }
         return true
     }
     fun nameSendMessageResult(node: String, path: WearMessagePath, data: ByteArray, timeoutSeconds: Long): Boolean {
@@ -347,6 +352,7 @@ object WearSync2 {
     private var repairContinuation: FutureTask<Unit>? = null
     private val repairScheduled = AtomicBoolean(false)
     private val calibrationWireRevision = AtomicLong(0L)
+    private val calibrationDedup = WearCalibrationDedup()
     private const val MGDL_PER_MMOL = 18.0182
     private fun repairPrefs() = Applic.app
     private fun integratesUserCalibration(serial: String, isRawMode: Boolean) = !isRawMode
@@ -358,7 +364,12 @@ object WearSync2 {
     private fun serveSerials() = Natives.activeSensors().toList()
     private fun isRemovedForRepair(serial: String) = removed
     val served = ArrayList<Long>()
-    private fun serveSince(fromSec: Long, allowTailInterleave: Boolean = false) = served.add(fromSec)
+    private fun serveSince(
+        fromSec: Long,
+        allowTailInterleave: Boolean = false,
+        forceCalibration: Boolean = true,
+        piggybackOwnership: Boolean = false,
+    ) = served.add(fromSec)
     fun serveOneSensor(serial: String) = serveSensorSince(serial, 0L)
     private fun tailStartSec(): Long = TAIL
     private object executor {
@@ -406,6 +417,7 @@ kotlin += method('private fun sendChunk(') + '\n'
 # Keep the production data classes, overloads and trailer decoders in the same object.
 kotlin += source[source.index('    internal data class SealedWireEntry('):source.index('    private fun sendChunk(')]
 kotlin += source[source.index('    internal fun encodeChunk('):source.index('    /** Canonical storage name')] + '\n}\n'
+kotlin += source[source.index('internal class WearCalibrationDedup'):] + '\n'
 forecast = (root / 'Common/src/main/java/tk/glucodata/data/prediction/WearForecastTransport.kt').read_text()
 kotlin += method('internal fun calibrationKey(', forecast) + '\n'
 kotlin += (root / 'Common/src/main/java/tk/glucodata/NotificationHistorySource.kt').read_text().replace(
