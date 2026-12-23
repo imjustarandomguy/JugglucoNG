@@ -100,6 +100,20 @@ class WearHistoryRepairTests {
     }
 
     @Test
+    fun renamedKeepsWhatASensorHasAndMayStoreUnderItsOtherName() {
+        val stamps = setOf(window.start + 60)
+        val fullName: (String) -> String = { if (it == "67890123456") "1234567890123456" else it }
+        val received = onWire(
+            WearHistoryRepair.Exchange(
+                1L, window, mapOf("67890123456" to stamps, oneMinute to stamps), mapOf("67890123456" to end - 60),
+            ),
+        ).renamed(fullName)
+        val offered = sequenceOf(window.start + 60, end - 120, end)
+        assertEquals(setOf(end), received.missing("1234567890123456", offered))
+        assertEquals(setOf(end - 120, end), received.missing(oneMinute, offered))
+    }
+
+    @Test
     fun threeUnconfirmedAttemptsAdvanceWithPersistedPacing() {
         var state = WearHistoryRepair.Progress()
         repeat(3) { attempt ->

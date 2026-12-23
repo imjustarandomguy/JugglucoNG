@@ -208,7 +208,7 @@ public class Libre2GattCallback extends SuperGattCallback {
 	@Override
 	public synchronized boolean connectDevice(long delayMillis) {
 		if (stop || dataptr == 0L || CloneSensorRegistry.isCloneSensor(SerialNumber)
-				|| SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)) return false;
+				|| SensorOwnershipRuntime.blocksLocalConnection(this)) return false;
 		if (mBluetoothGatt != null) {
 			// "Connect" from app start or from adding another sensor must not restart a link
 			// that is streaming: the restart is what left the sensor unable to log in again.

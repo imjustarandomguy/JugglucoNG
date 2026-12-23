@@ -446,7 +446,7 @@ class Libre3BleManager(sensorId: String) :
             return false
         }
         if (tk.glucodata.CloneSensorRegistry.isCloneSensor(SerialNumber) ||
-            tk.glucodata.SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)) return false
+            tk.glucodata.SensorOwnershipRuntime.blocksLocalConnection(this)) return false
         return handler.post { beginLink(delayMillis) }
     }
 

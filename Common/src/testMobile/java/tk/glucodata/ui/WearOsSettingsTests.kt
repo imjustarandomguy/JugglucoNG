@@ -33,6 +33,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tk.glucodata.BuildConfig
+import tk.glucodata.DirectReadingFact
+import tk.glucodata.DirectReadingView
 import tk.glucodata.R
 import tk.glucodata.WatchInterop.WearNodeInfo
 import tk.glucodata.WearProtocol
@@ -82,6 +84,7 @@ class WearOsSettingsTests {
         onEnable: (() -> Unit)? = null,
         applicationId: String = BuildConfig.APPLICATION_ID,
         peer: WearProtocol.Peer? = WearProtocol.Peer(WearProtocol.VERSION, "1.3.3-Alpha"),
+        directView: DirectReadingView? = null,
     ): androidx.compose.runtime.MutableState<WearNodeInfo?> {
         val current = androidx.compose.runtime.mutableStateOf(node)
         compose.setContent {
@@ -93,6 +96,7 @@ class WearOsSettingsTests {
                     WearOsContent(
                         nodes = listOfNotNull(current.value), selected = current.value, peer = peer,
                         automatic = automatic, enabled = onEnable == null, onEnable = onEnable, busy = false, applicationId = applicationId,
+                        directView = directView,
                         onBack = {}, onRefresh = {}, onSelect = {}, onAlerts = {},
                         onSync = { syncs++ }, onRestart = {}, onReset = { resets++ },
                         onAutomatic = { autoOff = !it },
@@ -134,6 +138,20 @@ class WearOsSettingsTests {
         assertEquals(0, resets)
         compose.onNodeWithText("Reset").performClick()
         assertEquals(1, resets)
+    }
+
+    @Test
+    fun directSensorRowSaysWhichDeviceReadsTheSensor() {
+        val now = System.currentTimeMillis()
+        val view = DirectReadingView(
+            phone = DirectReadingFact.at(now), watch = DirectReadingFact.at(0L), directOnWatch = true,
+            readsAlongside = true, watchUntimedSinceMs = now, nowMs = now,
+        )
+        // The claim still says "connected" here: it never expires while both read.
+        show(watch.copy(directRequested = true, claimState = WearSensorClaimState.CONNECTED), directView = view)
+        compose.onNodeWithText("Phone: reading the sensor", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Watch: getting values from the phone").assertIsDisplayed()
+        compose.onNodeWithText("Watch connected to sensor").assertDoesNotExist()
     }
 
     @Test

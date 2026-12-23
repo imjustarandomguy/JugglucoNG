@@ -58,6 +58,9 @@ object WearSync2 {
     private const val ICAN_LIFECYCLE_TRAILER = 0x49434C31 // ICL1
     private const val TAIL_TRIPLES = 8
     private const val PUSH_THROTTLE_MS = 45_000L
+    // The phone's push for a sensor the watch reads too still goes this often:
+    // it also starts history repair there.
+    private const val BOTH_READ_PUSH_INTERVAL_MS = 30L * 60L * 1000L
     // A sensor runs for weeks; a 24h horizon meant the watch could never show
     // more than the last day no matter how often it synced.
     private const val BACKFILL_HORIZON_SEC = 14L * 24L * 3600L
@@ -69,19 +72,20 @@ object WearSync2 {
     private const val DEEP_SERVE_MIN_INTERVAL_MS = 30L * 60L * 1000L
     private const val MGDL_PER_MMOL = 18.0182
 
-    /** Context the arrow needs; matches what the display surfaces use. */
-    private const val TREND_WINDOW_MS = 35L * 60L * 1000L
-
     private val executor = ScheduledThreadPoolExecutor(1) { r ->
         Thread(r, "WearSync2").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
     private val lastPushMs = AtomicLong(0L)
+    private val pushGate = WearPushGate(PUSH_THROTTLE_MS, lastPushMs)
+    private val takenReadings = ConcurrentHashMap<String, Pair<String, TakenReading>>()
     private val lastServedMs = AtomicLong(0L)
     private val lastServedChunkCount = AtomicLong(0L)
     private val calibrationWireRevision = AtomicLong(0L)
     // Only the sync executor touches these.
     private var lastDeepServeMs = 0L
     private var lastDeepAttemptMs = 0L
+    // When the phone last sent the watch readings of a sensor, by its name.
+    private val servedToWatchMs = ConcurrentHashMap<String, Long>()
     private val pendingSealSyncFromSec = AtomicLong(Long.MAX_VALUE)
     private val sealSyncScheduled = AtomicBoolean(false)
     private val liveTailPending = AtomicBoolean(false)
@@ -104,21 +108,51 @@ object WearSync2 {
 
     // ---- phone side ----
 
-    /** Called from the reading dispatch path; throttled tail push. */
+    /**
+     * Called from the reading dispatch path after a reading of [serial] taken at
+     * [readingMs]: pushes the tail at once for a newer reading ([WearPushGate]).
+     */
     @JvmStatic
-    fun pushTail() {
+    fun pushTail(serial: String? = null, readingMs: Long = 0L) {
         // Use the same routing test as chunk delivery: a verified requester
         // can still receive live readings when capability discovery is empty.
         if (MessageSender.getMessageSender() == null || MessageSender.historyPeerUnreachable()) return
         val now = System.currentTimeMillis()
-        val last = lastPushMs.get()
-        if (now - last < PUSH_THROTTLE_MS || !lastPushMs.compareAndSet(last, now)) return
+        if (!pushGate.shouldPush(sensorKey(serial).orEmpty(), readingMs, now)) {
+            if (doLog) Log.i(LOG_ID, "push after $serial ${readingMs / 1000L} left out: no newer reading")
+            return
+        }
+        if (doLog) Log.i(LOG_ID, "push after $serial ${readingMs / 1000L}, ${now - readingMs} ms after the reading")
         liveTailPending.set(true)
         executor.execute {
             if (!liveTailPending.compareAndSet(true, false)) return@execute
             if (MessageSender.historyPeerUnreachable()) return@execute
             runCatching { serveSince(tailStartSec(), liveTail = true) }.onFailure { Log.stack(LOG_ID, "pushTail", it) }
         }
+    }
+
+    /**
+     * The newest reading this device took of [serial], in mg/dL as it stores
+     * them, so a serve right after it carries it ([WearPushGate.withReading]).
+     */
+    @JvmStatic
+    fun noteLocalReading(serial: String?, timeMs: Long, autoMgdl: Float, rawMgdl: Float) {
+        val name = serial?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val key = sensorKey(name) ?: return
+        if (timeMs <= 0L) return
+        takenReadings.merge(key, name to TakenReading(timeMs, autoMgdl, rawMgdl)) { old, new ->
+            if (new.second.timeMs >= old.second.timeMs) new else old
+        }
+    }
+
+    private fun takenReading(serial: String): TakenReading? {
+        sensorKey(serial)?.let { key -> takenReadings[key]?.let { return it.second } }
+        return takenReadings.values.firstOrNull { SensorIdentity.matches(it.first, serial) }?.second
+    }
+
+    private fun sensorKey(serial: String?): String? {
+        val trimmed = serial?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return (runCatching { SensorIdentity.canonicalSensorId(trimmed) }.getOrNull() ?: trimmed).lowercase()
     }
 
     /** Tell the watch a sensor was removed on the phone. */
@@ -175,6 +209,7 @@ object WearSync2 {
     }
 
     private fun removeSensorRecord(serial: String) {
+        if (Applic.isWearable && endCloudRecord(serial)) return
         run {
             run {
                 // Resolve this while the managed record still exists; after it
@@ -199,6 +234,69 @@ object WearSync2 {
                 UiRefreshBus.requestSyncedDataRefresh()
                 if (doLog) Log.i(LOG_ID, "removed $serial")
             }
+        }
+    }
+
+    /**
+     * A watch told that a cloud source (NSF-/API-/MQF-) is gone: ends its native
+     * record, the way the phone ends a stopped follower's, so it stops being
+     * listed — its readings stay. False, touching nothing, when [serial] is no
+     * cloud source; a sensor that transmits never takes this path.
+     *
+     * Nothing else is torn down, because nothing else exists: the watch builds
+     * no callback for a cloud record. Above all the roster is not rebuilt —
+     * rebuilding it is what once took the watch's sensor Bluetooth down.
+     */
+    private fun endCloudRecord(serial: String): Boolean {
+        val fullName: (String) -> String? = { name ->
+            runCatching { Natives.resolveFullSensorName(name) }.getOrNull()
+        }
+        if (CloudSensorRecord.cloudRecordId(serial, fullName) == null) return false
+        val wasCurrent = runCatching {
+            SensorIdentity.matches(SensorIdentity.resolveMainSensor(), serial)
+        }.getOrDefault(false)
+        val records = CloudSensorRecord.recordsToEnd(
+            runCatching { Natives.activeSensors() }.getOrNull(),
+            serial,
+            fullName,
+        )
+        val now = System.currentTimeMillis()
+        // Chunks already on their way must not bring the record back.
+        removalTombstones[removalKey(serial)] = now
+        records.forEach { name ->
+            removalTombstones[removalKey(name)] = now
+            endNativeRecord(name)
+        }
+        runCatching {
+            tk.glucodata.drivers.ManagedSensorIdentityRegistry.removePersistedSensor(Applic.app, serial)
+        }.onFailure { Log.stack(LOG_ID, "endCloudRecord($serial) registry", it) }
+        runCatching {
+            val current = Natives.lastsensorname()
+            if (wasCurrent || records.any { SensorIdentity.matches(current, it) }) {
+                SensorBluetooth.setCurrentSensorSelection(
+                    SensorBluetooth.resolveReplacementSensorSerial(serial) ?: "",
+                )
+            }
+        }.onFailure { Log.stack(LOG_ID, "endCloudRecord($serial) current sensor", it) }
+        SensorIdentity.invalidateCaches()
+        UiRefreshBus.requestDataRefresh()
+        Log.i(LOG_ID, "cloud source $serial removed on the phone: ended ${records.size} record(s) $records")
+        return true
+    }
+
+    /** Native's finishSensor works on a stream, borrowed here only for that. */
+    private fun endNativeRecord(name: String) {
+        val dataptr = runCatching { Natives.getdataptr(name) }.getOrDefault(0L)
+        if (dataptr == 0L) {
+            Log.w(LOG_ID, "no native record to end for $name")
+            return
+        }
+        try {
+            Natives.finishSensor(dataptr)
+        } catch (t: Throwable) {
+            Log.stack(LOG_ID, "endNativeRecord($name)", t)
+        } finally {
+            runCatching { Natives.freedataptr(dataptr) }
         }
     }
 
@@ -287,7 +385,7 @@ object WearSync2 {
         }
     }
 
-    /** Handle an incoming request from the watch. */
+    /** Handle an incoming request from the other device. */
     @JvmStatic
     fun onRequest(data: ByteArray?, nodeId: String? = null): Boolean {
         // The optional byte after the start asks for the full horizon even when one went
@@ -409,7 +507,7 @@ object WearSync2 {
     private fun repairSerials(window: WearHistoryRepair.Window): List<String> =
         (Natives.wearHistorySensors(window.start, window.end).orEmpty().toList() + serveSerials())
             .filter { SensorIdentity.isUsableSensorId(it) }
-            .map { SensorIdentity.canonicalSensorId(it) ?: it }
+            .map { existingSensorNameFor(it) ?: it }
             .distinctBy { it.lowercase() }
             .filterNot(::isAiDexForRepair)
             .filterNot(::isRemovedForRepair)
@@ -423,7 +521,9 @@ object WearSync2 {
         shouldIgnoreRemovedSensor(serial) ||
             Natives.sensorRemovedByFullName(Natives.resolveFullSensorName(serial) ?: serial)
 
-    private fun serveRepair(nodeId: String, request: WearHistoryRepair.Exchange) {
+    private fun serveRepair(nodeId: String, received: WearHistoryRepair.Exchange) {
+        // The watch may hold a sensor under its short alias.
+        val request = received.renamed { existingSensorNameFor(it) ?: it }
         val now = System.currentTimeMillis() / 1000L
         if (!wearCompanionEnabled() || request.window.start < sanitizeFrom(0L) || request.window.end > now) return
         val reply = RepairReply(nodeId, request)
@@ -439,6 +539,12 @@ object WearSync2 {
         )
     }
 
+    /**
+     * [liveTail]: the push after a reading. For a sensor both devices read, where
+     * a reading the other has is stored as nothing, the watch pushes none and the
+     * phone only one the watch has not said it read itself, or one that carries
+     * more than the reading; a device that still misses a reading asks for it.
+     */
     private fun serveSince(
         fromSec: Long, allowTailInterleave: Boolean = false, liveTail: Boolean = false,
     ): Boolean {
@@ -447,7 +553,16 @@ object WearSync2 {
         if (serials.isEmpty()) return true
         var allCompleted = true
         serials.forEach { serial ->
-            if (!serveSensorSince(serial, fromSec, allowTailInterleave, liveTail = liveTail)) {
+            val bothRead = liveTail && SensorOwnershipRuntime.bothRead(serial)
+            // A message per reading on the watch's battery: the phone asks for one it missed.
+            if (bothRead && Applic.isWearable) return@forEach
+            // The watch serves only what it reads itself; the rest came from the phone.
+            if (Applic.isWearable && !SensorOwnershipRuntime.readsLocally(serial)) return@forEach
+            if (!serveSensorSince(
+                    serial, fromSec, allowTailInterleave, liveTail = liveTail,
+                    unlessWatchReadIt = bothRead && !pushCarriesMore(serial),
+                )
+            ) {
                 allCompleted = false
             }
         }
@@ -455,28 +570,62 @@ object WearSync2 {
         return allCompleted
     }
 
+    /**
+     * Whether the phone's push of [serial] brings a watch that reads the sensor
+     * itself something its own readings do not: the values the phone froze for
+     * display, or a change of them the watch has not had, and the flag that starts
+     * history repair on a watch that has heard none for a while.
+     */
+    private fun pushCarriesMore(serial: String): Boolean =
+        CalibrationAccess.shouldFreezeDisplayedValues() ||
+            pendingSealSyncFromSec.get() != Long.MAX_VALUE ||
+            System.currentTimeMillis() - (servedToWatchMs[serial.lowercase()] ?: 0L) >= BOTH_READ_PUSH_INTERVAL_MS
+
+    /**
+     * [unlessWatchReadIt]: the phone's routine push of a sensor both devices
+     * read, left out when the watch has said it read the newest of these
+     * readings itself ([DirectReadingStatus.phonePushesWhileBothRead]).
+     */
     private fun serveSensorSince(
         serial: String,
         fromSec: Long,
         allowTailInterleave: Boolean = false,
         repair: RepairReply? = null,
         liveTail: Boolean = false,
+        unlessWatchReadIt: Boolean = false,
     ): Boolean {
-        // Calibrations live on the phone; the watch must not echo back the
-        // anchors it was given or the two would fight over the revision.
-        // The regular request still carries calibration. Repair uses the
-        // exact same source lanes and only adds missing samples.
-        if (!Applic.isWearable && repair == null) sendCalibration(serial)
         // Serve the phone's authoritative Room-backed source lanes, not only the
         // native stream. For a managed driver native storage can begin after
         // Room history, which otherwise truncates the watch chart. Calibration
         // remains a display operation and is reproduced from the payload.
         val includeSealedTrailer = !Applic.isWearable
         val freezeEnabled = includeSealedTrailer && CalibrationAccess.shouldFreezeDisplayedValues()
-        var points = runCatching { NotificationHistorySource.getRawHistory(fromSec * 1000L, serial) }
+        val stored = runCatching { NotificationHistorySource.getRawHistory(fromSec * 1000L, serial) }
             .getOrElse { if (repair != null) throw it else emptyList() }
             .filter { it.timestamp > 0L && GlucoseValuePlausibility.isPlausibleMgdl(it.value) }
             .sortedBy { it.timestamp }
+        // Repair serves only what is stored.
+        var points = if (repair != null) stored
+        else WearPushGate.withReading(stored, takenReading(serial), fromSec * 1000L)
+        if (unlessWatchReadIt) {
+            val newestMs = points.lastOrNull()?.timestamp ?: 0L
+            val watch = SensorOwnershipRuntime.peerDirectReading(serial)
+            val push = DirectReadingStatus.phonePushesWhileBothRead(watch, newestMs)
+            if (doLog && newestMs > 0L) {
+                Log.i(
+                    LOG_ID,
+                    "$serial newest=${newestMs / 1000L} watch direct=" +
+                        (if (watch.known) "${watch.lastMs / 1000L}" else "unknown") + ": " +
+                        if (push) "pushed, the watch has not said it read it" else "not pushed, the watch read it",
+                )
+            }
+            if (!push) return true
+        }
+        // Calibrations live on the phone; the watch must not echo back the
+        // anchors it was given or the two would fight over the revision.
+        // The regular request still carries calibration. Repair uses the
+        // exact same source lanes and only adds missing samples.
+        if (!Applic.isWearable && repair == null) sendCalibration(serial)
         if (repair != null) {
             val missing = repair.request.missing(serial, points.asSequence().map { it.timestamp / 1000L })
             if (missing.isEmpty()) return true
@@ -569,6 +718,7 @@ object WearSync2 {
         if (repair == null) {
             lastServedChunkCount.set(chunks)
             lastServedMs.set(System.currentTimeMillis())
+            if (completed && !Applic.isWearable) servedToWatchMs[serial.lowercase()] = System.currentTimeMillis()
         }
         if (doLog) Log.i(LOG_ID, "served $total triples for $serial since $fromSec completed=$completed")
         return completed
@@ -794,9 +944,20 @@ object WearSync2 {
     }
 
 
-    /** Canonical storage name, so an alias cannot create a parallel record. */
-    private fun existingSensorNameFor(serial: String): String? =
-        SensorIdentity.canonicalSensorId(serial)
+    /**
+     * Canonical storage name, so an alias cannot create a parallel record. A
+     * record made under the sensor's short alias is used when it exists, unless
+     * the screens show the full-named one.
+     */
+    private fun existingSensorNameFor(serial: String): String? {
+        val canonical = SensorIdentity.canonicalSensorId(serial) ?: return null
+        val alias = SensorIdentity.shortNamedNativeRecord(canonical) ?: return canonical
+        val shown = runCatching { WearSensorSelectionSync.primary() }.getOrNull()
+            ?.let { WearSensorSelectionSync.localName(it) }
+        val showsOne = shown != null &&
+            (shown.equals(canonical, ignoreCase = true) || shown.equals(alias, ignoreCase = true))
+        return if (showsOne) shown else alias
+    }
 
     private fun sendCalibration(serial: String, nodeId: String? = null): Boolean {
         // Never publish "no calibration" off the back of a failed load: the watch
@@ -880,7 +1041,8 @@ object WearSync2 {
         executor.execute {
             runCatching {
                 val nowSec = System.currentTimeMillis() / 1000L
-                val lastSec = runCatching { Natives.lastglucosetime() }.getOrDefault(0L)
+                // lastglucosetime is in milliseconds.
+                val lastSec = runCatching { Natives.lastglucosetime() / 1000L }.getOrDefault(0L)
                 val fromSec = incrementalFromSec(nowSec, lastSec, deep)
                 val buf = ByteBuffer.allocate(10)
                 buf.put(VERSION.toByte())
@@ -1051,6 +1213,7 @@ object WearSync2 {
         }
         // A phone with an earlier repair implementation may still offer AiDex.
         val offered = receipt.copy(stamps = receipt.stamps.filterKeys { !isAiDexForRepair(it) })
+            .renamed { existingSensorNameFor(it) ?: it }
         if (!offered.isStored(::storedStamps)) {
             if (doLog) Log.i(LOG_ID, "history repair receipt still has missing samples")
             return
@@ -1173,16 +1336,39 @@ object WearSync2 {
             val localOwner = readsLocallyOverride ?: SensorOwnershipRuntime.readsLocally(serial)
             val managedWatchImport = Applic.isWearable &&
                 SensorIdentity.usesNativeDirectStreamShell(serial)
-            if (localOwner && !managedWatchImport) {
+            // A sensor read alongside the other device (a G7, each over its own
+            // channel) is taken only for the readings this device missed: they are
+            // the same readings, and its own must never be replaced, nor stored
+            // again in Room. The same before this device has read it since it
+            // started: what it asks for then is what it missed while it was down.
+            // Any other sensor this device reads itself is not taken at all. Not a
+            // Libre 2: its polls are not minute slots, and filling them moves its
+            // BLE cursor (below).
+            val missingOnly = !managedWatchImport && SensorOwnershipRuntime.readsAlongside(serial)
+            if (localOwner && !managedWatchImport && !missingOnly) {
                 if (sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
                 if (doLog) Log.i(LOG_ID, "ignored chunk for $serial: this device is reading it (sealedChanged=$sealedChanged)")
                 return
             }
+            val alreadyHave = if (missingOnly) {
+                val filled = if (isLibre2NativeSensor(serial)) null else runCatching {
+                    Natives.streamSlotsFilled(LongArray(count) { buf.getLong(triplesStart + it * 16) }, serial)
+                }.getOrNull()
+                filled ?: run {
+                    if (sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
+                    if (doLog) Log.i(LOG_ID, "ignored chunk for $serial: this device is reading it (sealedChanged=$sealedChanged)")
+                    return
+                }
+            } else null
             // Libre 2's Abbott BLE IDs are not elapsed minutes. Importing
             // minute-derived IDs into its phone polls advances the live BLE
             // cursor and rejects real readings when ownership returns.
             // The phone keeps synced data in Room; Wear needs native history.
             val mirrorNative = Applic.isWearable || !isLibre2NativeSensor(serial)
+            // Taken before storing: a reading filled in behind this device's own
+            // newest is history, not the current value.
+            val newestBeforeMs = runCatching { Natives.lastglucosetime() }.getOrDefault(Long.MAX_VALUE)
+            val localNewestMs = if (missingOnly) newestBeforeMs else 0L
             var written = 0
             val stamps = LongArray(count)
             val values = FloatArray(count)
@@ -1193,7 +1379,7 @@ object WearSync2 {
                 val t = buf.long
                 val auto10 = buf.int
                 val raw10 = buf.int
-                if (t <= 0L || auto10 <= 0) continue
+                if (t <= 0L || auto10 <= 0 || alreadyHave?.get(i) == true) continue
                 val rawMgdl = if (raw10 > 0) raw10 / 10f else 0f
                 // Native multiplies its glucose argument by 10. Raw is plain mg/dL.
                 nativeSecs[written] = t
@@ -1206,6 +1392,7 @@ object WearSync2 {
             var nativeStored = 0
             if (written > 0 && mirrorNative) {
                 val sourceOrigin = if (Applic.isWearable) peerShellOrigin(trailers.sourceOrigin, nativeSecs[0]) else 0L
+                val isNew = runCatching { Natives.getSensorIndex(serial) < 0 }.getOrDefault(false)
                 nativeStored = Natives.importWearGlucoseStreamBatchWithRawTemp(
                     nativeSecs.copyOf(written),
                     nativeValues.copyOf(written),
@@ -1216,7 +1403,12 @@ object WearSync2 {
                     sourceOrigin,
                     repair,
                 )
+                // Lookups made before this record existed were cached as unknown.
+                if (isNew && nativeStored > 0) SensorIdentity.invalidateCaches()
                 if (doLog) Log.i(LOG_ID, "native stored $nativeStored/$written for $serial managedWatchImport=$managedWatchImport")
+                // The sensor serving this device one of these later is not a
+                // fresh reading of its own.
+                SensorOwnershipRuntime.noteSyncedReading(serial, (0 until written).maxOf { stamps[it] })
             }
             // The phone reads its history from Room and never looks at native,
             // so readings taken over by the watch landed somewhere the phone
@@ -1239,22 +1431,31 @@ object WearSync2 {
                     values.copyOf(written),
                     raws.copyOf(written),
                 )
-                HistorySyncAccess.storeCurrentReadingAsync(
-                    stamps[newest],
-                    values[newest],
-                    raws[newest],
-                    0f,
-                    serial,
-                )
-                emitExchangeOutputsForSyncedReading(
-                    serial,
-                    stamps[newest],
-                    values[newest],
-                )
+                if (stamps[newest] > localNewestMs) {
+                    HistorySyncAccess.storeCurrentReadingAsync(
+                        stamps[newest],
+                        values[newest],
+                        raws[newest],
+                        0f,
+                        serial,
+                    )
+                }
                 // Local BLE writers wake the native Nightscout uploader directly;
                 // watch-synced readings bypass them, so wake after writing native points.
                 if (nativeStored > 0) {
                     NightscoutUploadWake.afterLiveNativeWrite("wear-sync2", stamps[newest])
+                }
+            }
+            // The newest of them, when it is the current reading here, goes the
+            // way a reading this device takes goes: the screens show it at once
+            // and the loss alarm counts from it. On the phone that includes the
+            // alarms and every exchange output, each once. Before the refresh
+            // below, so nothing resolves the reading it replaces. Repair only
+            // fills history.
+            if (written > 0 && !repair) {
+                val newest = (0 until written).maxByOrNull { stamps[it] } ?: 0
+                if (isCurrentPeerReading(stamps[newest], newestBeforeMs, System.currentTimeMillis(), Notify.glucosetimeout)) {
+                    handlePeerReading(serial, stamps[newest], values[newest], raws[newest])
                 }
             }
             if (Applic.isWearable && written > 0 && !localOwner && !repair) {
@@ -1272,7 +1473,10 @@ object WearSync2 {
                 if (!localOwner && !repair) WearSensorSelectionSync.alignCurrentSensor(fallback = serial)
             }
             if ((!repair && written > 0) || nativeStored > 0 || sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
-            if (doLog) Log.i(LOG_ID, "ingested $written/$count triples for $serial final=$final")
+            if (doLog) {
+                val scope = if (missingOnly) " (missing only)" else ""
+                Log.i(LOG_ID, "ingested $written/$count triples for $serial final=$final$scope")
+            }
         }.onFailure { Log.stack(LOG_ID, "onChunk", it) }
     }
 
@@ -1338,59 +1542,25 @@ object WearSync2 {
     }
 
     /**
-     * Runs the newest synced reading through the same outbound path a locally
-     * read one takes: Nightscout and LibreView through numdata, the outbound
-     * API, the widget, and the xDrip / Gadgetbridge / WearInt
-     * broadcasts.
-     *
-     * While the watch holds the sensor the phone's BLE callback never fires, so
-     * every one of those silently stopped for the duration — the phone kept
-     * displaying readings it was no longer forwarding anywhere. Alarms and
-     * notifications are deliberately not included: the device that read the
-     * sensor has already raised them.
-     *
-     * @param valueMgdl the reading in mg/dL, as the chunk carries it.
+     * Whether the newest reading a chunk stored, taken at [storedMs], is the
+     * current reading here: newer than any this device had before it
+     * ([newestBeforeMs]) and not yet stale. A backfill's older readings and a
+     * repeat of the tail are history.
      */
-    private fun emitExchangeOutputsForSyncedReading(
-        serial: String,
-        timestampMs: Long,
-        valueMgdl: Float,
-    ) {
-        if (Applic.isWearable || timestampMs <= 0L || !valueMgdl.isFinite() || valueMgdl <= 0f) return
+    internal fun isCurrentPeerReading(storedMs: Long, newestBeforeMs: Long, nowMs: Long, staleAfterMs: Long): Boolean =
+        storedMs > 0L && storedMs > newestBeforeMs && nowMs - storedMs < staleAfterMs
+
+    /** [SuperGattCallback.processPeerReading] with the chunk's mg/dL lanes in display units. */
+    private fun handlePeerReading(serial: String, timestampMs: Long, autoMgdl: Float, rawMgdl: Float) {
         runCatching {
             val isMmol = Applic.unit == 1
-            val displayValue =
-                if (isMmol) (valueMgdl / MGDL_PER_MMOL).toFloat() else valueMgdl
-            // The arrow the exchange targets carry has to come from the series,
-            // not the single reading; the payload resolver falls back to this.
-            val rate = runCatching {
-                val from = timestampMs - TREND_WINDOW_MS
-                val window = NotificationHistorySource
-                    .getDisplayHistory(from, isMmol, serial)
-                    .filter { it.timestamp in from..timestampMs }
-                if (window.size >= 2) TrendAccess.calculateVelocity(window, false, isMmol) else Float.NaN
-            }.getOrDefault(Float.NaN).takeIf { it.isFinite() } ?: 0f
-            val primaryText = String.format(Applic.usedlocale, Notify.pureglucoseformat, displayValue)
-            val sensorStartMs = runCatching {
-                val ptr = Natives.getdataptr(serial)
-                if (ptr != 0L) Natives.getSensorStartmsec(ptr) else 0L
-            }.getOrDefault(0L)
-            SuperGattCallback.emitExchangeOutputs(
-                serial,
-                displayValue,
-                rate,
-                0,
-                timestampMs,
-                sensorStartMs,
-                timestampMs / 1000L,
-                // Only a fallback: the payload resolver prefers the live
-                // snapshot's own generation when it has one.
-                0,
-                primaryText,
-                // Came from the peer; sending it straight back would echo.
-                false,
-            )
-        }.onFailure { Log.stack(LOG_ID, "emitExchangeOutputsForSyncedReading", it) }
+            fun display(mgdl: Float): Float = when {
+                !mgdl.isFinite() || mgdl <= 0f -> Float.NaN
+                isMmol -> (mgdl / MGDL_PER_MMOL).toFloat()
+                else -> mgdl
+            }
+            SuperGattCallback.processPeerReading(serial, timestampMs, display(autoMgdl), display(rawMgdl))
+        }.onFailure { Log.stack(LOG_ID, "handlePeerReading", it) }
     }
 
     @JvmStatic
