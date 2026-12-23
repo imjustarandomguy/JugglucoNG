@@ -26,3 +26,4 @@ fix/sensor-warmup-status
 fix/dexcom-warmup-signal-loss
 feat/quick-treatment-entry
 fix/dexcom-fresh-pairing-keys
+perf/dexcom-no-wear-wake

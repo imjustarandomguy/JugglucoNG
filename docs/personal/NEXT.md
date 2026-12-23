@@ -5,15 +5,20 @@ setup and branch model. Paths are relative to `Common/src/`.
 
 ## Where things stand (2026-12-23) — start here
 
-**Synced on upstream** `main` a366b485e (1,040 commits since 1b414d36a; what each conflict
-became: BUILD.md "Last full sync"). `personal` rebuilt as `rebuild/2026-12-23` (worktree
-/c/source/ng-wt-sync); topic branches moved locally (old tips `backup/2026-12-23/*`).
-test.sh: 14,735 tests; the only NEW failure was
+**Synced on upstream** `main` 873a85289, in two steps the same day: the full sync on a366b485e
+(1,040 commits since 1b414d36a, `rebuild/2026-12-23`; what each conflict became: BUILD.md "Last
+full sync"), then a quick sync for the four commits upstream pushed while it ran,
+`quick/2026-12-23b` (worktree /c/source/ng-wt-sync), which is what to switch to. The topic
+branches sit on a366b485e (old tips `backup/2026-12-23/*`), only `perf/dexcom-no-wear-wake` on
+873a85289. The four: the bundled watch face shows every selected sensor (#1247), journal entries
+on the watch charts and quick carbs (#1248), Clone past 14.5 days on 28-day sensors (#1249), and
+**the app is now called Glucy**, with a new icon (#911; same package, so it installs over).
+test.sh on the quick sync: phone 8,773 tests, watch 6,040; the only NEW failure was
 `NightscoutJournalFollowerImporterTests`, which passes alone here and on `fix/nightscout`: in a
 full run it can get the database an earlier test class left open, and the importer turns that
 SQLite error (Windows only) into "0 imported". It is not in the baseline on purpose, since it
 guards our received-treatment code: when it is NEW, run it alone. Both release builds are
-1.3.3-Alpha, signed with the owner's key (APKs in ng-wt-sync,
+1.3.4-Alpha, signed with the owner's key (APKs in ng-wt-sync,
 `Common/build/outputs/apk/{mobile,wear}/release`). **Not switched, not pushed, not installed**:
 the owner's go is still to come. Nothing of this sync has run on a device.
 
@@ -50,14 +55,22 @@ Device test after install (phone and watch from the same build):
 7. Nightscout: an edit of a received treatment goes back to the server and is not undone by the
    next download.
 8. Next sensor change: the old sensor stays the main one (up to 12 h), then the new one.
+9. Watch, new from upstream: tap a reading → Calibrate (gone when calibration is off on the
+   phone), Carbs, Insulin. The chart shows journal entries; with readings as dots, their labels
+   stay off the dots. The bundled face shows each selected sensor, with the phone's ranges.
+10. Both on the G7: each still says the other reads it (`/sync2/own`), with no `/wake` in the log
+    after a reading.
 
 Open:
-- `perf/wear-sync-coalesce` (2026-12-11, only on origin, neither here nor upstream). Only its
-  part "no legacy `/wake` after a G7 reading" (one line in `DexGattCallback`) still brings
-  something: about a third of the watch messages (BATTERY.md run 5), but NG is only 5 to 8 % of
-  the watch's drain, so expect little. "Skip an unchanged calibration" is mostly covered: while
-  both read the G7, the phone's push, calibration included, is left out when the watch read it
-  itself. The third part conflicts with both devices reading the G7.
+- `perf/wear-sync-coalesce` (2026-12-11, only on origin) can go: its one useful part is
+  `perf/dexcom-no-wear-wake` now (no `/wake` after a G7 reading, about a third of the watch
+  messages in BATTERY.md run 5; NG is only 5 to 8 % of the watch's drain, so expect little).
+  `/wake` could also start a killed app on the other device, but so does every `/sync2` message,
+  and one follows each reading: the reading itself, or `/sync2/own` when both read the G7. "Skip
+  an unchanged calibration" is mostly covered, and the third part conflicts with both reading.
+- Next full sync: `fix/wear-app`, `feat/glucose-display`, `feat/readings-as-dots`,
+  `fix/glucose-display-conversion` and `feat/floating-glucose` meet the eight conflicts the quick
+  sync resolved (watch chart, home, reading actions, settings, complications, floating service).
 - "Watch when connected": if the watch dies, an alarm can wait up to 11 min for its report to
   go stale. "Screen only" on the watch with that mode is silent everywhere.
 - The slot-3 rule ("Dexcom: the watch's G7 paired before slots were selectable keeps slot 3") is only needed while a G7 paired before October is in use.

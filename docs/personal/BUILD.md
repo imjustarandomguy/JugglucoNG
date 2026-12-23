@@ -35,6 +35,7 @@ Current personal branches (keep this list up to date):
 | `feat/alarm-routing` | From `main` since 2026-12-23 (was on top of `fix/wear-alarm-settings-sync`; upstream now syncs the alert settings itself). "Where alarms ring" (both / watch when connected / phone only), "On the watch" alarm style, shared snooze/dismiss/quiet window (`/sync2/silence`), test button follows the routing, watch alarm screen via a full-screen notification, Persistent high counted between readings and started from the stored readings. 2026-10-12: the charging status byte uses the layout shared with feat/dexcom-g7-watch. 2026-10-22: upstream's #631 (`WearAlertSync`, acknowledgement sync) runs beside `/sync2/silence`: `SnoozeManager` carries both `recordCancellation` and `fromPeer`, and upstream's remote path (`AlertActions.applyState`) passes `fromPeer` so a remote acknowledgement is not echoed on `/sync2/silence`; `lossalarm` returns upstream's boolean (held or answered on the watch = said). 2026-10-29: owner keeps both syncs; Persistent high's stored readings go through #689's causal filter. Upstream's #696 (alarm notification when the alarm window never shows) does nothing on the watch, where our full-screen notification does that job; its test harness (`AlarmWindowFallbackTests`) needs our `cancelAlarmScreenNotification` stub. | Not submitted |
 | `feat/alarm-history` | 30-day alarm history and an active-snooze card on the alarm settings page, the watch's entries included (`/sync2/alarmhistory`). | Not submitted |
 | `feat/quick-treatment-entry` | Slimmed 2026-11-21 (old full tip tagged `backup/2026-11-21/feat/quick-treatment-entry`). Keeps only: basal reminders on long-acting insulin presets ("Tresiba due at 21:00", last dose named, one-tap Log default dose, snooze, exact-alarm/notification warnings; Room v33 schema kept unchanged for compatibility with the phone's existing v33 DB), and the `+ Insulin` / `+ Food` quick log buttons on the ongoing glucose notification and floating glucose details card (switch "Quick log buttons" in Notification settings, opening upstream's `JournalEntrySheet` in a translucent `JournalQuickEntryActivity`, gated by Restricted mode). Dropped: dashboard/History/Journal `+` tap overrides, recent chips, last-dose/last-food sheet line, dose-step UI, Quick Settings tiles, launcher shortcuts, and save undo snackbars. | Not submitted |
+| `perf/dexcom-no-wear-wake` | From `main` 873a85289, 2026-12-23. After a G7 reading the driver wakes Clone only and no longer sends `/wake` to the other device, which WearSync2 has already reached. The useful part of `perf/wear-sync-coalesce`. | Not sent |
 | `feat/readings-as-dots` | Trimmed 2026-12-23 (owner). Upstream has the dots switch and size for the dashboard; this applies the same two settings to the notification/AOD/widget chart, the watch chart and the chart complications (mirrored to the watch through `SettingsRegistry`). The old "Readings shown as" setting is gone and not carried over. | Not submitted |
 | `fix/wear-remove-native-sensor` | From `main`, 2026-10-11. A sensor removed on the phone or forgotten on the watch ends its native record on the watch (every spelling of its name), so it leaves the list and no driver is built for it again (a removed G7 was paired anew from scratch). Readings stay. 2026-10-11: a removal frees only the callbacks of the records it ends (on the watch a Forget of the old G7 had also freed, and unpaired, the new G7's driver). | Not submitted |
 | `fix/sensor-expiry-expected-end` | From `main`, 2026-10-11. The sensor-expiry alarm counts down to the expected end for native sensors (G7/ONE+/Stelo and Libre 2: +12 h; Libre 3/Accu-Chek/Air unchanged); Sibionics and managed drivers keep the official end. | Not submitted |
@@ -233,6 +234,12 @@ scripts/personal/test.sh
   '*Name'`). Test classes share one database per process, and Robolectric's SQLite on Windows
   loses track of it in some orders. `JAVA_TOOL_OPTIONS=-Drobolectric.logging=stdout` puts the
   app's own log, swallowed exceptions included, in the `TEST-*.xml` files (2026-12-23).
+- **"Unresolved reference" or "resource … not found" for a file that is there**: Gradle merged the
+  resources incrementally over a file that moved between folders (`drawable-v24` to `drawable`,
+  2026-12-23, the new launcher icon), dropped it, and saved that result in its build cache, so
+  deleting the folders brings it back. Delete `Common/build/intermediates/{incremental/*/*esources*,
+  merged_res,packaged_res}`, then run `:Common:merge<Variant>Resources --rerun` and
+  `:Common:package<Variant>Resources --rerun`.
 - **`libjuice` in a second worktree is a plain copy**, and a stale one builds without a word: on
   2026-12-23 ng-wt-sync still had September's, without upstream's November overflow fixes.
   `sync-upstream.sh check` now refreshes it from the main checkout's submodule first.
@@ -379,6 +386,12 @@ git push --force-with-lease=personal:$OLD origin personal
   themselves. After each rebase/merge, check every `values*/strings.xml` for a
   duplicated `name=` (a union of two edits of one string keeps both). (`name="settings"`
   shows twice in three locales: one is upstream's commented-out line.)
+- Quick sync the same day, **2026-12-23b (main 873a85289, #1247, #1248, #1249 and the rename to
+  Glucy, #911)**: `quick/2026-12-23b` = `rebuild/2026-12-23` + the merge, run with
+  `OLD=rebuild/2026-12-23 DATE=2026-12-23b` (a second sync on one day needs its own `DATE`, or it
+  overwrites the first one's backup tags). Eight files by hand, both sides kept: upstream's trace
+  palettes with our dots and the phone's ranges, its hero with the journal totals and its reading
+  actions with our hidden calibration button, its summary with our shared arrows.
 - Last full sync: **2026-12-23 (main a366b485e, 1,040 upstream commits since 1b414d36a: the
   watch alert settings sync, the dashboard's dots switch, the language page, the Health Connect
   rework and its own settings page (#1205, #1235), sensor display names, the island centring,
