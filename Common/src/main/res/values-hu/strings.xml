@@ -3910,4 +3910,16 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="health_connect_import_resting_heart_rate_desc">Nyugalmi pulzusjelzők és vérnyomás-pulzus megjelenítése</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Engedélyezze a nyugalmi pulzus elérését a Health Connectben</string>
     <string name="resting_heart_rate_tooltip_value">Nyugalmi %1$d bpm</string>
+    <string name="floating_tap_details">Részletek koppintásra</string>
+    <string name="floating_tap_details_desc">Koppintásra megjelenik a grafikon és a részletek</string>
+    <string name="floating_details_opacity">A részletek hátterének fedettsége</string>
+    <string name="floating_next_reading">Idő a következő mérésig</string>
+    <string name="floating_next_reading_desc">A trendnyíl körüli gyűrű a következő mérésig telik meg</string>
+    <string name="floating_above_status_bar">Az állapotsor felett</string>
+    <string name="floating_above_status_bar_desc">Az állapotsor felett is koppintható marad</string>
+    <string name="floating_accessibility_service_off">Kapcsolja be a(z) „%1$s” szolgáltatást a Kisegítő lehetőségek beállításaiban</string>
+    <string name="floating_accessibility_service_label">JugglucoNG lebegő glükózérték</string>
+    <string name="floating_accessibility_service_desc">Lehetővé teszi, hogy a lebegő glükózérték az állapotsor felett is koppintható legyen. Nem olvassa a képernyőt.</string>
+    <string name="floating_restricted_settings_hint">Ha az Android „Korlátozott beállítás” üzenetet jelez: az Alkalmazásinformációban koppintson a ⋮ → Korlátozott beállítások engedélyezése lehetőségre, majd kapcsolja be a szolgáltatást.</string>
+    <string name="floating_open_app_info">Alkalmazásinformáció</string>
 </resources>

@@ -4003,4 +4003,16 @@
     <string name="health_connect_import_resting_heart_rate_desc">显示静息心率标记和血压脉搏</string>
     <string name="health_connect_resting_heart_rate_permission_needed">请在 Health Connect 中允许读取静息心率</string>
     <string name="resting_heart_rate_tooltip_value">静息 %1$d bpm</string>
+    <string name="floating_tap_details">点按显示详情</string>
+    <string name="floating_tap_details_desc">点按显示图表和详情</string>
+    <string name="floating_details_opacity">详情背景不透明度</string>
+    <string name="floating_next_reading">距下次读数的时间</string>
+    <string name="floating_next_reading_desc">趋势箭头外圈逐步填满，直到下次读数</string>
+    <string name="floating_above_status_bar">显示在状态栏之上</string>
+    <string name="floating_above_status_bar_desc">在状态栏之上也可点按</string>
+    <string name="floating_accessibility_service_off">请在无障碍设置中开启“%1$s”</string>
+    <string name="floating_accessibility_service_label">JugglucoNG 悬浮血糖</string>
+    <string name="floating_accessibility_service_desc">让悬浮血糖可在状态栏之上点按。不读取屏幕。</string>
+    <string name="floating_restricted_settings_hint">如果 Android 提示“受限设置”：在应用信息中点按 ⋮ → 允许受限制的设置，然后开启该服务。</string>
+    <string name="floating_open_app_info">应用信息</string>
 </resources>

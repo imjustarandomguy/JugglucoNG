@@ -3896,4 +3896,16 @@
     <string name="health_connect_import_resting_heart_rate_desc">Mostrar marcadores de pulso em repouso e pulso da pressão arterial</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Permita o acesso à frequência em repouso no Conexão Saúde</string>
     <string name="resting_heart_rate_tooltip_value">Repouso %1$d bpm</string>
+    <string name="floating_tap_details">Detalhes ao tocar</string>
+    <string name="floating_tap_details_desc">Toque para ver o gráfico e os detalhes</string>
+    <string name="floating_details_opacity">Opacidade do fundo dos detalhes</string>
+    <string name="floating_next_reading">Tempo até a próxima leitura</string>
+    <string name="floating_next_reading_desc">Um anel em volta da seta de tendência se enche até a próxima leitura</string>
+    <string name="floating_above_status_bar">Sobre a barra de status</string>
+    <string name="floating_above_status_bar_desc">Continua tocável sobre a barra de status</string>
+    <string name="floating_accessibility_service_off">Ative “%1$s” nas configurações de acessibilidade</string>
+    <string name="floating_accessibility_service_label">JugglucoNG glicose flutuante</string>
+    <string name="floating_accessibility_service_desc">Permite tocar na glicose flutuante sobre a barra de status. Não lê a tela.</string>
+    <string name="floating_restricted_settings_hint">Se o Android mostrar “Configuração restrita”: em Informações do app, toque em ⋮ → Permitir configurações restritas e depois ative o serviço.</string>
+    <string name="floating_open_app_info">Informações do app</string>
 </resources>

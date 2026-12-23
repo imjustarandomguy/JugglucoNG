@@ -1,11 +1,12 @@
 package tk.glucodata.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import tk.glucodata.deltaSnapshot
 import tk.glucodata.ui.overlay.OverlayReadings
 import tk.glucodata.ui.overlay.overlayDeltaText
-import tk.glucodata.ui.overlay.overlayDisplayPoint
+import tk.glucodata.ui.overlay.overlayReadingIsFresh
 
 class FloatingDeltaAnchorTests {
     private val now = 1_800_000_000_000L
@@ -14,7 +15,7 @@ class FloatingDeltaAnchorTests {
 
     @Test fun aFreshCompletedBucketKeepsItsDeltaWhileHistoryHasNewerReadings() {
         val historyTail = GlucosePoint(value = 120f, time = "", timestamp = now)
-        assertEquals(now, overlayDisplayPoint(historyTail, shown.timeMillis, now)!!.timestamp)
+        assertTrue(overlayReadingIsFresh(historyTail, shown.timeMillis, now))
         assertEquals("+3", overlayDeltaText(frame, true, "sensor", 5, now))
     }
 

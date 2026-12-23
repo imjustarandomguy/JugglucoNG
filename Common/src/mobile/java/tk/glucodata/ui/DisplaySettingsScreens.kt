@@ -15,6 +15,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -588,15 +592,20 @@ fun FloatingGlucoseSettingsScreen(
     val fontWeight by repository.fontWeight.collectAsStateWithLifecycle(initialValue = "REGULAR")
     val showDelta by repository.showDelta.collectAsStateWithLifecycle(initialValue = false)
     val showArrow by repository.showArrow.collectAsStateWithLifecycle(initialValue = true)
+    val tapShowsDetails by repository.tapShowsDetails.collectAsStateWithLifecycle(initialValue = true)
+    val detailsOpacity by repository.detailsOpacity.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_DETAILS_OPACITY)
     val cornerRadius by repository.cornerRadius.collectAsStateWithLifecycle(initialValue = 28f)
     val opacity by repository.backgroundOpacity.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_BACKGROUND_OPACITY)
     val isDynamicIsland by repository.isDynamicIslandEnabled.collectAsStateWithLifecycle(initialValue = false)
     val islandNudge by repository.islandNudge.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_ISLAND_NUDGE)
     val islandManualOffset by repository.islandManualOffset.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_ISLAND_MANUAL_OFFSET)
     val manualGap by repository.islandGap.collectAsStateWithLifecycle(initialValue = 0f)
+    val aboveStatusBar by repository.isAboveStatusBar.collectAsStateWithLifecycle(initialValue = false)
+    val accessibilityServiceOn = tk.glucodata.service.FloatingAccessibilityService.windowManager.collectAsStateWithLifecycle().value != null
     val useSubtleOutline by repository.useSubtleOutline.collectAsStateWithLifecycle(initialValue = false)
     val layoutOrder by repository.layoutOrder.collectAsStateWithLifecycle(initialValue = FloatingLayoutOrder.DEFAULT)
     val unit by viewModel.unit.collectAsStateWithLifecycle()
+    val showNextReading by repository.showNextReading.collectAsStateWithLifecycle(initialValue = true)
     var hasPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -772,6 +781,101 @@ fun FloatingGlucoseSettingsScreen(
             modifier = Modifier.padding(start = screenHorizontalPadding, end = screenHorizontalPadding, top = 16.dp)
         )
 
+        // The two go as a pair, with the details card's opacity between them while the card is on.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(start = screenHorizontalPadding, end = screenHorizontalPadding, top = 16.dp)
+        ) {
+            SettingsSwitchItem(
+                title = stringResource(R.string.floating_tap_details),
+                searchAnchor = SettingsSearchAnchors.forRow(R.string.floating_tap_details),
+                subtitle = stringResource(R.string.floating_tap_details_desc),
+                checked = tapShowsDetails,
+                onCheckedChange = {
+                    repository.setTapShowsDetails(it)
+                    tk.glucodata.service.FloatingAccessibilityService.syncAvailability(context)
+                },
+                position = CardPosition.TOP
+            )
+            if (tapShowsDetails) {
+                SettingsControlsCard(position = CardPosition.MIDDLE) {
+                    SettingsSlider(
+                        title = stringResource(R.string.floating_details_opacity),
+                        valueText = formatUiPercent((detailsOpacity * 100).roundToInt().toFloat()),
+                        value = detailsOpacity,
+                        onValueChange = { repository.setDetailsOpacity(it) },
+                        range = 0.1f..1.0f,
+                        steps = 18
+                    )
+                }
+            }
+            // Drawn over the status bar so the details can be opened from there.
+            SettingsSwitchItem(
+                title = stringResource(R.string.floating_above_status_bar),
+                searchAnchor = SettingsSearchAnchors.forRow(R.string.floating_above_status_bar),
+                subtitle = stringResource(R.string.floating_above_status_bar_desc),
+                checked = aboveStatusBar && tapShowsDetails,
+                enabled = tapShowsDetails,
+                onCheckedChange = {
+                    repository.setAboveStatusBar(it)
+                    tk.glucodata.service.FloatingAccessibilityService.syncAvailability(context)
+                },
+                position = CardPosition.BOTTOM
+            )
+        }
+        // The service is offered only while floating glucose is on.
+        if (isEnabled && tapShowsDetails && aboveStatusBar && !accessibilityServiceOn) {
+            Spacer(modifier = Modifier.height(8.dp))
+            WarningPanel(
+                text = stringResource(
+                    R.string.floating_accessibility_service_off,
+                    stringResource(R.string.floating_accessibility_service_label),
+                ),
+                modifier = Modifier
+                    .padding(horizontal = screenHorizontalPadding)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        context.startActivity(
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+            )
+            val mayBeRestricted = remember {
+                tk.glucodata.service.FloatingAccessibilityService.mayBeRestricted(context)
+            }
+            if (mayBeRestricted) {
+                // Android 13+ greys a sideloaded app's accessibility service out until this is allowed.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = screenHorizontalPadding)
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.floating_restricted_settings_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.floating_open_app_info))
+                    }
+                }
+            }
+        }
+
         SectionLabel(
             stringResource(R.string.metrics),
             modifier = Modifier.padding(horizontal = screenHorizontalPadding)
@@ -799,6 +903,14 @@ fun FloatingGlucoseSettingsScreen(
                 searchAnchor = SettingsSearchAnchors.forRow(R.string.display_show_delta_title),
                 checked = showDelta,
                 onCheckedChange = { repository.setShowDelta(it) },
+                position = CardPosition.MIDDLE
+            )
+            SettingsSwitchItem(
+                title = stringResource(R.string.floating_next_reading),
+                searchAnchor = SettingsSearchAnchors.forRow(R.string.floating_next_reading),
+                subtitle = stringResource(R.string.floating_next_reading_desc),
+                checked = showNextReading,
+                onCheckedChange = { repository.setShowNextReading(it) },
                 position = CardPosition.BOTTOM
             )
         }

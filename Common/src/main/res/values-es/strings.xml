@@ -4109,4 +4109,16 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="health_connect_import_resting_heart_rate_desc">Mostrar marcadores de pulso en reposo y pulso de presión arterial</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Permite el acceso a frecuencia en reposo en Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">En reposo %1$d lpm</string>
+    <string name="floating_tap_details">Detalles al tocar</string>
+    <string name="floating_tap_details_desc">Un toque muestra el gráfico y los detalles</string>
+    <string name="floating_details_opacity">Opacidad del fondo de los detalles</string>
+    <string name="floating_next_reading">Tiempo hasta la próxima lectura</string>
+    <string name="floating_next_reading_desc">Un anillo alrededor de la flecha de tendencia se llena hasta la próxima lectura</string>
+    <string name="floating_above_status_bar">Sobre la barra de estado</string>
+    <string name="floating_above_status_bar_desc">Se puede tocar también sobre la barra de estado</string>
+    <string name="floating_accessibility_service_off">Activa «%1$s» en los ajustes de accesibilidad</string>
+    <string name="floating_accessibility_service_label">JugglucoNG glucosa flotante</string>
+    <string name="floating_accessibility_service_desc">Permite tocar la glucosa flotante sobre la barra de estado. No lee la pantalla.</string>
+    <string name="floating_restricted_settings_hint">Si Android muestra «Ajuste restringido»: en Información de la aplicación, toca ⋮ → Permitir ajustes restringidos y después activa el servicio.</string>
+    <string name="floating_open_app_info">Información de la aplicación</string>
 </resources>

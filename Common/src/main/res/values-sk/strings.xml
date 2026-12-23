@@ -3998,4 +3998,16 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="health_connect_import_resting_heart_rate_desc">Zobrazovať značky pokojového tepu a pulz z tlakomeru</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Povoľte prístup k pokojovému tepu v Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Pokojový %1$d bpm</string>
+    <string name="floating_tap_details">Podrobnosti po klepnutí</string>
+    <string name="floating_tap_details_desc">Klepnutím zobrazíte graf a podrobnosti</string>
+    <string name="floating_details_opacity">Nepriehľadnosť pozadia podrobností</string>
+    <string name="floating_next_reading">Čas do ďalšej hodnoty</string>
+    <string name="floating_next_reading_desc">Krúžok okolo šípky trendu sa zapĺňa až do ďalšej hodnoty</string>
+    <string name="floating_above_status_bar">Nad stavovým riadkom</string>
+    <string name="floating_above_status_bar_desc">Dá sa naň klepnúť aj nad stavovým riadkom</string>
+    <string name="floating_accessibility_service_off">Zapnite „%1$s“ v nastaveniach dostupnosti</string>
+    <string name="floating_accessibility_service_label">JugglucoNG plávajúca glukóza</string>
+    <string name="floating_accessibility_service_desc">Umožňuje klepnúť na plávajúcu glukózu nad stavovým riadkom. Nečíta obrazovku.</string>
+    <string name="floating_restricted_settings_hint">Ak Android hlási „Obmedzené nastavenie“: v časti Informácie o aplikácii klepnite na ⋮ → Povoliť obmedzené nastavenia a potom službu zapnite.</string>
+    <string name="floating_open_app_info">Informácie o aplikácii</string>
 </resources>
