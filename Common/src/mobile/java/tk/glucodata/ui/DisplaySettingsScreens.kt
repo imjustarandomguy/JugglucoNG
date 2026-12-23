@@ -579,6 +579,7 @@ private fun GlucoseChartDotSettings() {
                         valueText = formatUiPercent((scale * 100).roundToInt().toFloat()),
                         value = scale,
                         onValueChange = GlucoseChartDots::setScale,
+                        onValueChangeFinished = GlucoseChartDots::publish,
                         range = GlucoseChartDots.scaleRange,
                         steps = 14,
                         enabled = enabled,

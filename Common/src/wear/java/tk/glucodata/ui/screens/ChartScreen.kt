@@ -33,11 +33,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +68,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.launch
 import tk.glucodata.Applic
 import tk.glucodata.CalibrationAccess
+import tk.glucodata.ChartReadingDots
 import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.GlucosePoint
 import tk.glucodata.GlucoseRangeColors
@@ -257,6 +260,10 @@ internal fun InteractiveWearChartPanel(
     var selected by remember { mutableStateOf<GlucosePoint?>(null) }
     val requester = remember { FocusRequester() }
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    // The phone's setting. Applying what the phone sent bumps the revision, so a change
+    // shows without waiting for the next reading.
+    val refreshRevision by UiRefreshBus.revision.collectAsStateWithLifecycle()
+    val dotScale = remember(context, refreshRevision) { ChartReadingDots.scale(context) }
 
     fun resetViewport(nextData: WearChartData = data) {
         viewportStart = nextData.start
@@ -349,6 +356,7 @@ internal fun InteractiveWearChartPanel(
                 rawColor = labelColor.copy(alpha = 0.52f),
                 primaryRaw = primaryRaw,
                 showSecondary = showSecondary,
+                dotScale = dotScale,
                 peerNeutralColor = labelColor,
                 targetColor = targetColor,
                 alarmColor = alarmColor,
@@ -605,6 +613,8 @@ internal fun WearChart(
     rawColor: Color = Color.Transparent,
     primaryRaw: Boolean = false,
     showSecondary: Boolean = false,
+    /** Readings as dots, as [ChartReadingDots.scale] gives it; 0 joins them by a line. */
+    dotScale: Float = 0f,
     /** What peer colours are toned down toward, as the phone tones its peers. */
     peerNeutralColor: Color = Color.Gray,
     targetColor: Color,
@@ -771,7 +781,12 @@ internal fun WearChart(
             fun x(time: Long) = ((time - viewportStart).toFloat() / timeRange) * size.width
             fun y(value: Float) = plotBottom - ((value - minValue) / valueRange) * plotHeight
 
-            fun buildCurve(raw: Boolean, series: List<GlucosePoint> = viewportPoints): Path {
+            val primaryWidth = 2.6.dp.toPx()
+            val secondaryWidth = 1.35.dp.toPx()
+            val peerWidth = 1.8.dp.toPx()
+            fun curveStyle(lineWidth: Float) = if (dotScale > 0f) Fill else Stroke(lineWidth)
+
+            fun buildCurve(raw: Boolean, lineWidth: Float, series: List<GlucosePoint> = viewportPoints): Path {
                 val curve = Path()
                 var previous: Offset? = null
                 series.forEach { point ->
@@ -781,7 +796,9 @@ internal fun WearChart(
                     } else {
                         val current = Offset(x(point.timestamp), y(value))
                         val last = previous
-                        if (last == null) {
+                        if (dotScale > 0f) {
+                            curve.addOval(Rect(current, lineWidth * dotScale / 2f))
+                        } else if (last == null) {
                             curve.moveTo(current.x, current.y)
                         } else {
                             val controlX = (last.x + current.x) / 2f
@@ -793,15 +810,15 @@ internal fun WearChart(
                 return curve
             }
 
-            val curve = buildCurve(primaryRaw)
-            val secondaryCurve = if (showSecondary) buildCurve(!primaryRaw) else null
+            val curve = buildCurve(primaryRaw, primaryWidth)
+            val secondaryCurve = if (showSecondary) buildCurve(!primaryRaw, secondaryWidth) else null
             // Peers are toned toward neutral and drawn thinner, under the
             // primary, the way the phone's chart keeps its peers legible
             // without competing with the main trace.
             val peerCurves = viewportPeers.mapNotNull { peer ->
                 if (peer.points.size < 2) return@mapNotNull null
                 val tone = androidx.compose.ui.graphics.lerp(peer.color, peerNeutralColor, 0.46f).copy(alpha = 0.76f)
-                buildCurve(peer.useRaw, peer.points) to tone
+                buildCurve(peer.useRaw, peerWidth, peer.points) to tone
             }
             // The trace is banded by height, as the phone's is: the stretch that
             // sits below target comes out low-coloured wherever it is in the
@@ -917,12 +934,12 @@ internal fun WearChart(
                         style = Stroke(1.8.dp.toPx(), pathEffect = predictionDash),
                     )
                 }
-                secondaryCurve?.let { drawPath(it, rawColor, style = Stroke(1.35.dp.toPx())) }
-                peerCurves.forEach { (path, tone) -> drawPath(path, tone, style = Stroke(1.8.dp.toPx())) }
+                secondaryCurve?.let { drawPath(it, rawColor, style = curveStyle(secondaryWidth)) }
+                peerCurves.forEach { (path, tone) -> drawPath(path, tone, style = curveStyle(peerWidth)) }
                 if (viewportPoints.size >= 2) {
-                    val stroke = Stroke(2.6.dp.toPx())
-                    if (curveBrush != null) drawPath(curve, curveBrush, style = stroke)
-                    else drawPath(curve, lineColor, style = stroke)
+                    val style = curveStyle(primaryWidth)
+                    if (curveBrush != null) drawPath(curve, curveBrush, style = style)
+                    else drawPath(curve, lineColor, style = style)
                 }
                 calibrationDrops.forEach { drawPath(it, selectionColor) }
                 selectedState.value?.takeIf { it.timestamp in viewportStart..viewportEnd }?.let {

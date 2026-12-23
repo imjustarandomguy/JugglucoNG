@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import tk.glucodata.Applic
+import tk.glucodata.ChartReadingDots
 import tk.glucodata.GlucosePoint
 import tk.glucodata.GlucoseRangeColors
 import tk.glucodata.GlucoseRanges
@@ -836,6 +837,7 @@ internal object ComplicationRenderer {
             null
         }
 
+        val dotScale = ChartReadingDots.scale(Applic.app)
         val primaryStroke = paint.strokeWidth
         // Peers first, on the same axis; their stable sensor tints distinguish
         // their traces even when the primary passes through an alarm band.
@@ -849,8 +851,13 @@ internal object ComplicationRenderer {
             lane.points.forEachIndexed { index, point ->
                 val px = x(point.timestamp)
                 val py = y(point.value)
-                if (index == 0) trace.moveTo(px, py) else trace.lineTo(px, py)
+                when {
+                    dotScale > 0f -> trace.addCircle(px, py, paint.strokeWidth * dotScale / 2f, Path.Direction.CW)
+                    index == 0 -> trace.moveTo(px, py)
+                    else -> trace.lineTo(px, py)
+                }
             }
+            if (dotScale > 0f) paint.style = Paint.Style.FILL
             canvas.drawPath(trace, paint)
             val newest = lane.points.last()
             paint.style = Paint.Style.FILL

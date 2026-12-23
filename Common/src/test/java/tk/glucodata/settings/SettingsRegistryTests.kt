@@ -65,6 +65,8 @@ class SettingsRegistryTests {
                 KEY_SENSOR_SELECTION,
                 KEY_SENSOR_COLORS,
                 KEY_SENSOR_DISPLAY_NAMES,
+                KEY_CHART_DOTS,
+                KEY_CHART_DOT_SCALE,
             ),
             SettingsRegistry.mirrored.map { it.key }.toSet(),
         )

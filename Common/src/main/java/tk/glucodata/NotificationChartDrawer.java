@@ -81,6 +81,8 @@ public class NotificationChartDrawer {
     // prefs at each drawChartInternal entry (single funnel for all charts).
     private static volatile boolean sTrafficLineColors = false;
     private static volatile boolean sTrafficLineDark = false;
+    // The dots option (ChartReadingDots), resolved the same way: 0 while a line joins the readings.
+    private static volatile float sDotScale = 0f;
 
     private static int resolveThresholdPointColor(
             float value,
@@ -343,6 +345,31 @@ public class NotificationChartDrawer {
             return;
         }
 
+        final float dotDiameter = linePaint.getStrokeWidth() * sDotScale;
+        if (dotDiameter > 0f) {
+            for (int index = 0; index < size; index++) {
+                float value = values.get(index);
+                if (!Float.isFinite(value) || value <= 0.1f) continue;
+                drawDot(
+                        canvas,
+                        linePaint,
+                        chartLeft + ((timestamps.get(index) - startTime) / (float) duration) * chartWidth,
+                        chartBottom - ((value - minY) / yRange) * chartHeight,
+                        dotDiameter,
+                        resolveSubtlePeerPointColor(
+                                value,
+                                targetLow,
+                                targetHigh,
+                                veryLowThreshold,
+                                veryHighThreshold,
+                                sensorColor,
+                                isMmol,
+                                isDark,
+                                passAlpha));
+            }
+            return;
+        }
+
         long previousTimestamp = 0L;
         float previousValue = 0f;
         boolean hasPrevious = false;
@@ -429,6 +456,19 @@ public class NotificationChartDrawer {
             float thresholdAlpha) {
         int size = Math.min(timestamps.size(), values.size());
         if (size < 1) {
+            return;
+        }
+
+        final float dotDiameter = linePaint.getStrokeWidth() * sDotScale;
+        if (dotDiameter > 0f) {
+            for (int index = 0; index < size; index++) {
+                float value = values.get(index);
+                if (!Float.isFinite(value) || value <= 0.1f) continue;
+                drawPoint(canvas, linePaint, timestamps.get(index), value, startTime, duration,
+                        chartLeft, chartBottom, chartWidth, chartHeight, minY, yRange, targetLow, targetHigh,
+                        veryLowThreshold, veryHighThreshold, isMmol, inRangeColor, useThresholdColors,
+                        thresholdTintColor, lineAlpha, thresholdAlpha, dotDiameter);
+            }
             return;
         }
 
@@ -599,16 +639,52 @@ public class NotificationChartDrawer {
             int thresholdTintColor,
             float lineAlpha,
             float thresholdAlpha) {
+        drawPoint(canvas, linePaint, timestamp, value, startTime, duration, chartLeft, chartBottom, chartWidth,
+                chartHeight, minY, yRange, targetLow, targetHigh, veryLowThreshold, veryHighThreshold, isMmol,
+                inRangeColor, useThresholdColors, thresholdTintColor, lineAlpha, thresholdAlpha,
+                linePaint.getStrokeWidth());
+    }
+
+    /** One reading as a dot of {@code diameter}, in the colour the line has there. */
+    private static void drawPoint(
+            Canvas canvas,
+            Paint linePaint,
+            long timestamp,
+            float value,
+            long startTime,
+            long duration,
+            float chartLeft,
+            float chartBottom,
+            float chartWidth,
+            float chartHeight,
+            float minY,
+            float yRange,
+            float targetLow,
+            float targetHigh,
+            float veryLowThreshold,
+            float veryHighThreshold,
+            boolean isMmol,
+            int inRangeColor,
+            boolean useThresholdColors,
+            int thresholdTintColor,
+            float lineAlpha,
+            float thresholdAlpha,
+            float diameter) {
         float x = chartLeft + ((timestamp - startTime) / (float) duration) * chartWidth;
         float y = chartBottom - ((value - minY) / yRange) * chartHeight;
+        drawDot(canvas, linePaint, x, y, diameter, pointColor(value, targetLow, targetHigh, veryLowThreshold,
+                veryHighThreshold, isMmol, inRangeColor, useThresholdColors, thresholdTintColor, lineAlpha,
+                thresholdAlpha));
+    }
+
+    private static void drawDot(Canvas canvas, Paint linePaint, float x, float y, float diameter, int color) {
         linePaint.setShader(null);
-        linePaint.setColor(pointColor(value, targetLow, targetHigh, veryLowThreshold, veryHighThreshold,
-                isMmol, inRangeColor, useThresholdColors, thresholdTintColor, lineAlpha, thresholdAlpha));
+        linePaint.setColor(color);
         // The line paint strokes; a stroked circle of this radius would draw a ring around
         // nothing. Fill for the dot and hand the paint back as it was found.
         Paint.Style style = linePaint.getStyle();
         linePaint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(x, y, linePaint.getStrokeWidth() / 2f, linePaint);
+        canvas.drawCircle(x, y, diameter / 2f, linePaint);
         linePaint.setStyle(style);
     }
 
@@ -2014,6 +2090,7 @@ public class NotificationChartDrawer {
         sTrafficLineColors = context.getSharedPreferences("tk.glucodata_preferences", Context.MODE_PRIVATE)
                 .getBoolean("glucose_chart_range_colors_enabled", false);
         sTrafficLineDark = useLightOnTransparentPalette(context);
+        sDotScale = ChartReadingDots.scale(context);
         // Get display metrics for proper sizing
         DisplayMetrics dm = context.getResources().getDisplayMetrics();
         int width = (widthHint > 0) ? widthHint : dm.widthPixels;
