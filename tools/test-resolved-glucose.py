@@ -73,6 +73,7 @@ using namespace std;
 /* WEAR_HISTORY_ORIGIN */
 /* WEAR_SYNCED_PRECISION */
 /* NIGHTSCOUT_HISTORY */
+/* HEALTH_CONNECT_SLOTS */
 #define LOGGER(...) ((void)0)
 #define LOGAR(...) ((void)0)
 #define LOGSTRING(...) ((void)0)
@@ -198,6 +199,7 @@ struct SensorGlucoseData {
     void backhistory(int) {}
     Info *getinfo() { return &info; }
     /* CLASSIFICATION */
+    /* HEALTH_CONNECT_READING */
     /* WRITERS */
 };
 struct Settings {
@@ -254,6 +256,12 @@ void copyfixedsensorname(char *out, size_t size, const sensorname_t *name) {
     code = code.replace("/* NIGHTSCOUT_HISTORY */", "\n".join(
         (CPP / name).read_text().replace("#pragma once", "")
         for name in ("nightscouthistoryprogress.hpp", "net/watchserver/nightscoutbacklog.hpp")
+    ))
+    code = code.replace("/* HEALTH_CONNECT_SLOTS */",
+        (CPP / "healthconnectsentslots.hpp").read_text().replace("#pragma once", ""))
+    code = code.replace("/* HEALTH_CONNECT_READING */", "\n".join(
+        extract("SensorGlucoseData.hpp", signature)
+        for signature in ("bool hasHealthConnectReading(", "bool healthConnectRewinds() const")
     ))
     code = code.replace("/* WRITERS */", "\n".join(
         "template <int secs>\n" + extract("SensorGlucoseData.hpp", signature)
@@ -359,6 +367,8 @@ using libre3stream = streamdata;
     code += extract("g.cpp", "static bool storeGlucoseStreamSample(")
     code += "\njint " + extract("g.cpp", "fromjava(healthConnectfromSensorptr)(")
     code += extract("g.cpp", 'extern "C" JNIEXPORT jboolean JNICALL fromjava(healthConnectWritten)(')
+    code += "\njint " + extract("g.cpp", "fromjava(healthConnectLate)(")
+    code += extract("g.cpp", 'extern "C" JNIEXPORT jboolean JNICALL fromjava(healthConnectLateWritten)(')
     code += "\nstatic nightscout_backlog::RecentUploads<2> recentNightUploads;\n"
     for signature in ("static NightscoutHistoryProgress::Batch beginNightHistory(",
                       "static bool nightHistoryChanged(", "static void advanceNightiter("):
@@ -522,11 +532,19 @@ int main() {
         assert(!healthConnectWritten(&env, nullptr, ptr, 101));
         assert((healthConnectfromSensorptr(&env, nullptr, ptr) & 0xffff) == 40);
         assert(healthConnectWritten(&env, nullptr, ptr, 101));
-        // Other families retain the original behavior.
+        assert(healthConnectLate(&env, nullptr, ptr) == 0);
+        // Other families keep their cursor: a reading behind it is sent on its own, once.
         libre3.info.family = 0;
+        filesystem::create_directories("libre3");
         assert(getSensorManagedFamilyFromSensorptr(&env, nullptr, ptr) == 0);
+        healthConnectfromSensorptr(&env, nullptr, ptr);
+        assert(healthConnectLate(&env, nullptr, ptr) == 0);
         assert(storeGlucoseStreamSample(&libre3, "libre3", start+10*60, 12, 0, 0, false, false, true, nullptr));
         assert(libre3.info.healthconnectiter == 101);
+        assert(healthConnectLate(&env, nullptr, ptr) == (10 | 1 << 16));
+        assert(healthConnectLateWritten(&env, nullptr, ptr, 10, 1));
+        assert(healthConnectLate(&env, nullptr, ptr) == 0);
+        filesystem::remove_all("libre3");
     }
 
     static_assert(sizeof(ScanData) == 20);

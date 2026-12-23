@@ -71,8 +71,17 @@ class HealthConnectRemovedSensorTests {
         assertEquals(original.clientRecordId, metadata(30).clientRecordId)
     }
 
-    @Test fun otherNativeFamiliesKeepTheirExistingUnkeyedMetadata() {
-        assertNull(HealthConnectRecordMetadata.prefixForSensor(2, "other", 1000))
+    @Test fun otherNativeFamiliesNameEachRecordByItsReadingsTime() {
+        val prefix = HealthConnectRecordMetadata.prefixForSensor(2, "other", 1000)
+        assertEquals(prefix, HealthConnectRecordMetadata.prefixForSensor(2, "other", 2000))
+        val sent = HealthConnectRecordMetadata.forReading(Metadata.unknownRecordingMethod(), prefix, 1000, 1120, 10)
+        // Sent again after the sensor's start was corrected, it takes its own place.
+        val again = HealthConnectRecordMetadata.forReading(Metadata.unknownRecordingMethod(), prefix, 2000, 1120, 20)
+        assertEquals("ng:other:1120", sent.clientRecordId)
+        assertEquals(sent.clientRecordId, again.clientRecordId)
+        assertTrue(again.clientRecordVersion > sent.clientRecordVersion)
+        val next = HealthConnectRecordMetadata.forReading(Metadata.unknownRecordingMethod(), prefix, 1000, 1121, 10)
+        assertNotEquals(sent.clientRecordId, next.clientRecordId)
     }
 }
 

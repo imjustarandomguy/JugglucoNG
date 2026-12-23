@@ -1309,6 +1309,15 @@ public class Natives {
 
         public static native boolean healthConnectWritten(long sensorptr, int pos);
 
+        /**
+         * The next readings that filled poll slots the export had already passed: the first
+         * slot | their number << 16, 0 for none.
+         */
+        public static native int healthConnectLate(long sensorptr);
+
+        /** Health Connect has them. False when that could not be kept: they come again. */
+        public static native boolean healthConnectLateWritten(long sensorptr, int start, int count);
+
         public static native void sethealthConnect(boolean val);
 
         public static native boolean gethealthConnect();
