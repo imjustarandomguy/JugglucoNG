@@ -1945,6 +1945,7 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="invalid_interval">Neplatná hodnota intervalu</string>
     <string name="status_waiting_for_connection">Čaká sa na pripojenie</string>
     <string name="status_ready_in_minutes">Senzor bude pripravený o %1$d minút.</string>
+    <string name="status_waiting_for_first_reading">Čaká sa na prvé meranie</string>
     <string name="range_custom">Vlastné</string>
     <string name="stats_patterns">Vzorce</string>
     <string name="stats_no_readings_in_range">V tomto časovom rozsahu nie sú dostupné žiadne merania.</string>

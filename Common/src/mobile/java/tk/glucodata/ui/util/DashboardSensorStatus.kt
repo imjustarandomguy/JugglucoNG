@@ -3,6 +3,8 @@ package tk.glucodata.ui.util
 import tk.glucodata.Applic
 import tk.glucodata.Natives
 import tk.glucodata.R
+import tk.glucodata.SensorBluetooth
+import tk.glucodata.SensorIdentity
 import tk.glucodata.drivers.ManagedSensorRuntime
 import tk.glucodata.drivers.ManagedSensorStatusPolicy
 import tk.glucodata.ui.LegacySensorStatusText
@@ -38,12 +40,16 @@ fun resolveDashboardSensorStatus(
     val warmupMinutes = runCatching {
         Natives.getSensorWarmupMinutesByName(serial)
     }.getOrDefault(0)
+    val gatt = runCatching {
+        SensorBluetooth.mygatts().firstOrNull { SensorIdentity.matches(it.SerialNumber, serial) }
+    }.getOrNull()
     val warmupStatus = getLegacyWarmupStatus(
         Applic.app,
         sensorKind,
         startMsec,
         nativeStatus,
         dexcomWarmupMinutes = warmupMinutes,
+        gatt = gatt,
     )
     if (warmupStatus != null) {
         return warmupStatus
