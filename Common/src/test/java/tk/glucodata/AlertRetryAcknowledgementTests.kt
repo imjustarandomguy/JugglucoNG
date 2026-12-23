@@ -236,6 +236,8 @@ class AlertRetryAcknowledgementTests {
         invoke(h, "drain")
         assertEquals(4, compiled.getField("soundingKind").getInt(h))
         assertEquals(0, compiled.getMethod("firings").invoke(h))
+        assertEquals("neither the silenced loss nor the test goes in the history",
+            0, compiled.getField("lossRecords").getInt(h))
     }
 
     @Test fun bothVariantsKeepANewOutagePendingThroughALossSnooze() {
@@ -253,6 +255,7 @@ class AlertRetryAcknowledgementTests {
                 invoke(h, "drain")
                 assertFalse("$variant consumed a suppressed outage", compiled.getField("saidloss").getBoolean(h))
                 assertEquals(1, compiled.getField("lossSounds").getInt(h))
+                assertEquals("$variant recorded a loss that did not ring", 1, compiled.getField("lossRecords").getInt(h))
             }
             invoke(h, "allowLoss") // Expiry without another reading or reset.
             invoke(h, "${variant}Tick")
@@ -262,6 +265,7 @@ class AlertRetryAcknowledgementTests {
             invoke(h, "${variant}Tick")
             invoke(h, "drain")
             assertEquals(2, compiled.getField("lossSounds").getInt(h))
+            assertEquals(2, compiled.getField("lossRecords").getInt(h))
         }
     }
 
@@ -371,6 +375,7 @@ class AlertRetryAcknowledgementTests {
                     public int lossSounds;
                     public boolean saidloss;
                     public int legacyLossCalls;
+                    public int lossRecords;
                     boolean alertwatch = false;
                     static String GLUCOSENOTIFICATION = "glucose";
                     static class Future { void cancel(boolean interrupt) {} }
@@ -456,6 +461,9 @@ class AlertRetryAcknowledgementTests {
                             static class AlarmTestSync { static boolean startTest(int kind) { return true; } }
                             static class AlarmRouting { static boolean ringsHere(AlertType type) { return true; } }
                             static class AlarmSilenceSync { static void onLossOver() {} }
+                            static class AlarmHistory {
+                                static void onFired(int kind, float value) { if (kind == 4) onenot.lossRecords++; }
+                            }
                         }
                     } }
                     static boolean isWearable;
