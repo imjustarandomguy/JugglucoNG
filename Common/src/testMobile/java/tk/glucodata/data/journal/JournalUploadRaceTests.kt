@@ -199,12 +199,16 @@ class JournalUploadRaceTests {
         assertEquals("only the post-write ID lookup ran", 2, server.v1Reads)
 
         server.refuseV1Writes = true
-        val receiveFloor = JournalTreatmentUploader::class.java.getDeclaredField("receiveFloor")
+        val receiveSchedule = JournalTreatmentUploader::class.java.getDeclaredField("receiveSchedule")
             .apply { isAccessible = true }
-            .get(JournalTreatmentUploader) as JournalTreatmentUploader.ReceiveFloor
+            .get(JournalTreatmentUploader) as JournalTreatmentUploader.ReceiveSchedule
         val receiveInterval = Duration.ofMinutes(5)
-        // The handler uses Android's clock, while the receive floor uses wall time.
-        receiveFloor.recordRead("v1 ${server.url}", System.currentTimeMillis() - receiveInterval.toMillis())
+        // The handler uses Android's clock, while the receive schedule uses wall time.
+        receiveSchedule.recordRead(
+            JournalTreatmentUploader.ReceiveRead.FULL,
+            "v1 ${server.url}",
+            System.currentTimeMillis() - receiveInterval.toMillis()
+        )
         val wakesBeforeReceive = UploadRaceNatives.wakes
         shadowOf(Looper.getMainLooper()).idleFor(receiveInterval)
         assertEquals(wakesBeforeReceive + 1, UploadRaceNatives.wakes)
@@ -522,7 +526,9 @@ class FakeNightscout {
         if (refuseDeletes) return refuse(403, "Missing permission api:treatments:delete")
         val v3 = "/api/v3/" in url
         val removed = documents.removeAll { (v3 && it.optString("identifier") == id) || it.optString("_id") == id }
-        return if (removed || !v3) 200 else 404
+        if (v3 && !removed) return refuse(404, "Not found")
+        lastBody = "{}"
+        return 200
     }
 
     private fun serveV1(input: InputStream, output: java.io.OutputStream) {
@@ -533,7 +539,8 @@ class FakeNightscout {
                 if (c != '\r'.code) append(c.toChar())
             }
         }
-        val method = line().substringBefore(' ')
+        val request = line()
+        val method = request.substringBefore(' ')
         var length = 0
         while (true) {
             val header = line().ifEmpty { break }
@@ -544,7 +551,11 @@ class FakeNightscout {
             if (refuseV1Writes) 403 to """{"message":"write refused"}""" else v1Write(JSONObject(String(body)))
         } else {
             v1Reads++
-            200 to JSONArray(documents).toString()
+            val query = URLDecoder.decode(request.split(' ')[1].substringAfter('?', ""), "UTF-8")
+            val asked = Regex("""find\[(_id|identifier)]=([^&]*)""").find(query)?.destructured
+            200 to JSONArray(
+                documents.filter { asked == null || it.optString(asked.component1()) == asked.component2() }
+            ).toString()
         }
         val bytes = answer.toByteArray()
         output.write("HTTP/1.1 $code X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray() + bytes)

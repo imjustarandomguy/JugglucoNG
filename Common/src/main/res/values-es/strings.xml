@@ -1725,6 +1725,9 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="nightscout_url_placeholder">https://nightscout.example.com</string>
      <string name="nightscout_use_v3_api">Usar API v3</string>
      <string name="nightscout_use_v3_api_desc">Desactivar para servidores sin soporte v3</string>
+     <string name="nightscout_wifi_only">Subir solo por Wi-Fi</string>
+     <string name="nightscout_wifi_only_desc">Retener las subidas con datos móviles</string>
+     <string name="nightscout_status_wifi_waiting">Esperando Wi-Fi</string>
      <string name="nightscout_follow_desc">Crear un sensor virtual de solo lectura a partir de esta URL de Nightscout.</string>
      <string name="nightscout_follow_interval_title">Intervalo de comprobación</string>
      <string name="nightscout_follow_interval_desc">Intervalos más cortos obtienen lecturas antes pero consumen más batería. Intervalos más largos pueden retrasar las alertas.</string>
@@ -2386,6 +2389,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="journal_source_api">Recibido vía API</string>
      <string name="journal_source_health_connect">De Health Connect</string>
      <string name="journal_source_meter">Del medidor</string>
+     <string name="journal_time_locked_nightscout">La hora de los tratamientos de Nightscout no se puede cambiar</string>
     <string name="journal_source_reader">Del lector Libre</string>
      <string name="journal_note_label">Nota</string>
      <string name="journal_onset_label">Inicio</string>

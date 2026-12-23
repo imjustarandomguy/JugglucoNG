@@ -1692,6 +1692,9 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="nightscout_url_placeholder">https://nightscout.example.com</string>
     <string name="nightscout_use_v3_api">Používať API v3</string>
     <string name="nightscout_use_v3_api_desc">Vypnite pre servery bez podpory v3</string>
+    <string name="nightscout_wifi_only">Odosielať iba cez Wi-Fi</string>
+    <string name="nightscout_wifi_only_desc">Pri mobilných dátach odosielanie pozdržať</string>
+    <string name="nightscout_status_wifi_waiting">Čaká sa na Wi-Fi</string>
     <string name="nightscout_follow_desc">Vytvorte virtuálny senzor len na čítanie z tejto adresy URL Nightscout.</string>
     <string name="nightscout_follow_interval_title">Interval kontroly</string>
     <string name="nightscout_follow_interval_desc">Kratšie intervaly získajú merania skôr, ale spotrebujú viac batérie. Dlhšie intervaly môžu oneskoriť upozornenia.</string>
@@ -2378,6 +2381,7 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="journal_source_api">Prijaté cez API</string>
     <string name="journal_source_health_connect">Z Health Connect</string>
     <string name="journal_source_meter">Z glukomera</string>
+    <string name="journal_time_locked_nightscout">Čas záznamov z Nightscoutu sa nedá zmeniť</string>
     <string name="journal_source_reader">Z čítačky Libre</string>
     <string name="journal_note_label">Poznámka</string>
     <string name="journal_onset_label">Nástup účinku</string>
