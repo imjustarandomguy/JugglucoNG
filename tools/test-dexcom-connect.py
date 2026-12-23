@@ -178,6 +178,7 @@ class Natives {
     static int getDexCertSize(byte[] v){return 0;}static byte[] dexChallenger(byte[] v){return v;}
 }
 class Random {static void fillbytes(byte[] b){Arrays.fill(b,(byte)0x11);}}
+class UiRefreshBus {static void requestDataRefresh(){}static void requestDataRefresh(long t){}static void requestImmediateDataRefresh(){}}
 class Log {static void i(String a,String b){}static void d(String a,String b){}static void e(String a,String b){}static void stack(String a,String b,Throwable t){}static void showbytes(String s,byte[] v){}}
 class Uri {static Uri parse(String s){return new Uri();}}
 class R {static class raw {static int bonded=1;}}

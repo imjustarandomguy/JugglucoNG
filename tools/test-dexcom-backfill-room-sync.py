@@ -74,6 +74,8 @@ class DexGattCallback extends Base {
     boolean enableNotification(Object gatt,Object c){return true;}
     boolean isWarmupReading(long t,boolean warmingUp){return false;}
     long warmupMsec(){return DEXCOM_WARMUP_MSEC;}
+    static final boolean isWearable = false;
+    static class UiRefreshBus { static void requestImmediateDataRefresh() {} }
     void handleGlucoseResult(long res,long t){}
     void saveDeviceName(){}
     void releaselock(){}
