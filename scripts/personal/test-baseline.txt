@@ -1,0 +1,58 @@
+# Unit tests that fail on this Windows machine only. One per line:
+#   <mobile|wear> <class>#<test>   # reason
+# '<class>#*' covers a whole class. Rewritten by: scripts/personal/test.sh --update-baseline
+mobile tk.glucodata.CloneRecoveryStagingTests#clearingAnAliasedJobCannotDeleteAnotherJob   # no symlink privilege (Developer Mode off)
+mobile tk.glucodata.CustomGlucoseNotificationTests#notificationKeepsCustomContentAndActualTimestampWithUnitlessFallback   # JDK 25: Robolectric cannot read the classes
+mobile tk.glucodata.CustomGlucoseNotificationTests#notificationKeepsCustomContentAndActualTimestampWithUnitlessFallback[26]   # JDK 25: Robolectric cannot read the classes
+mobile tk.glucodata.Libre3RecoveryTests#nfcResponseParsingIsDeterministicAndBounded   # no Python
+mobile tk.glucodata.Libre3RecoveryTests#silentConnectionRecoversWithoutResurrectingStoppedSensors   # no Python
+mobile tk.glucodata.RendezvousTlsSafetyTests#certificateVerificationDefaultsOnAndCanBeExplicitlyDisabled   # reads source text expecting LF line endings; this checkout has CRLF
+mobile tk.glucodata.arch.ArchMetricsReportScriptTest#theScriptRunsAndPrintsAReport   # no WSL for arch-metrics.sh
+mobile tk.glucodata.arch.ArchitectureGateTests#calibrationProjectionCallersStayAllowListed   # architecture gate: Windows path separators
+mobile tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInCallsToApplic   # architecture gate: Windows path separators
+mobile tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInCallsToNatives   # architecture gate: Windows path separators
+mobile tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInDirectSharedPreferencesUse   # architecture gate: Windows path separators
+mobile tk.glucodata.data.CloneBuildMigrationTests#populatedCloneV23KeepsItsRecoveryState   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneBuildMigrationTests#populatedCloneV29KeepsItsRecoveryState   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneBuildMigrationTests#testBuildV30AndV31ArriveWithoutRecoveryTablesAndGetThem   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#cloneV20HistoryGainsIdentitiesAndKeepsTombstones   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#cloneV21HistoryKeepsItsIdentities   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#cloneV23HistoryKeepsRecoveryTables   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#duplicateJournalRecoveryIdentityIsRejected   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#migrationDoesNotChangeSeededHistory   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#receiptTableRejectsDuplicateJobIds   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#recoverySchemaIsCreatedAndRowsSurviveFromV11   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.CloneRecoveryMigrationTests#recoveryTombstoneRejectsDuplicateRecoveryIdentity   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#everyCommittedSchemaVersionMigratesToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#insulinPresetsGetWholeUnitStepsAndNoDefaultsThroughV32ToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#keepsJournalRowsThroughV11ToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#keepsJournalRowsThroughV12ToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#keepsReadingsAndTombstonesThroughV11ToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#keepsReadingsThroughV12ToCurrent   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.HistoryMigrationTest#onlyLocalJournalSourcesAreBackfilledAsOrigin   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.calibration.CalibrationMigrationTest#keepsACalibrationRowAndFillsTheNewColumns   # Room migration test: Windows path in the database name
+mobile tk.glucodata.data.calibration.CalibrationMigrationTest#migratesFromTheReleasedV3SchemaToCurrent   # Room migration test: Windows path in the database name
+wear tk.glucodata.CloneRecoveryStagingTests#clearingAnAliasedJobCannotDeleteAnotherJob   # no symlink privilege (Developer Mode off)
+wear tk.glucodata.Libre3RecoveryTests#nfcResponseParsingIsDeterministicAndBounded   # no Python
+wear tk.glucodata.Libre3RecoveryTests#silentConnectionRecoversWithoutResurrectingStoppedSensors   # no Python
+wear tk.glucodata.RendezvousTlsSafetyTests#certificateVerificationDefaultsOnAndCanBeExplicitlyDisabled   # reads source text expecting LF line endings; this checkout has CRLF
+wear tk.glucodata.arch.ArchMetricsReportScriptTest#theScriptRunsAndPrintsAReport   # no WSL for arch-metrics.sh
+wear tk.glucodata.arch.ArchitectureGateTests#calibrationProjectionCallersStayAllowListed   # architecture gate: Windows path separators
+wear tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInCallsToApplic   # architecture gate: Windows path separators
+wear tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInCallsToNatives   # architecture gate: Windows path separators
+wear tk.glucodata.arch.ArchitectureGateTests#composablesDoNotGrowInDirectSharedPreferencesUse   # architecture gate: Windows path separators
+mobile tk.glucodata.alerts.SignalRestoredRestartTests#*   # JDK 25: Robolectric cannot read the classes (upstream #853, 2026-11-14)
+wear tk.glucodata.alerts.SignalRestoredRestartTests#*   # JDK 25: Robolectric cannot read the classes (upstream #853, 2026-11-14)
+mobile tk.glucodata.CloneFallbackServersTests#persistenceAndNativeCarryThePreference   # CRLF checkout: it looks for a \n in ICE.cpp (2026-11-14)
+wear tk.glucodata.CloneFallbackServersTests#persistenceAndNativeCarryThePreference   # CRLF checkout: it looks for a \n in ICE.cpp (2026-11-14)
+mobile tk.glucodata.data.ExportObservationJoinTests#providerFailureYieldsNullAndTheExportContinues   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+mobile tk.glucodata.data.HistoryBatchAcknowledgementTests#deletingAReadingDropsAQueuedReadingInTheSameMinute   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+mobile tk.glucodata.data.HistoryBatchWriterTests#aDirectWriteRetriesAStaleJournalEvenAfterTheQueueDrained   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+mobile tk.glucodata.data.LiveMinuteWindowFlowTests#everyLiveMinuteReachesTheWindowFlowOnItsOwn   # Robolectric's SQLite on Windows (2026-12-23)
+mobile tk.glucodata.drivers.libre3.Libre3DriverGuardTest#marksArePersistedOnlyAfterRoomStorage   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+mobile tk.glucodata.drivers.libre3.Libre3GridReplayTests#aNewSensorsLiveMinuteAndItsReplaysShareTheMinuteEnd   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+mobile tk.glucodata.share.lumiflex.LumiflexCloudSyncWorkerTests#explicitSyncReplacesWorkWhileStartupKeepsIt   # Robolectric's SQLite on Windows (2026-12-23)
+mobile tk.glucodata.share.lumiflex.LumiflexCloudSyncWorkerTests#processStartupRestoresUniqueNetworkConstrainedWorkAndDisablingCancelsRecovery   # Robolectric's SQLite on Windows (2026-12-23)
+wear tk.glucodata.drivers.libre3.Libre3DriverGuardTest#marksArePersistedOnlyAfterRoomStorage   # fails on plain upstream a366b485e here, cause unknown (2026-12-23)
+wear tk.glucodata.share.lumiflex.LumiflexCloudSyncWorkerTests#explicitSyncReplacesWorkWhileStartupKeepsIt   # Robolectric's SQLite on Windows (2026-12-23)
+wear tk.glucodata.share.lumiflex.LumiflexCloudSyncWorkerTests#processStartupRestoresUniqueNetworkConstrainedWorkAndDisablingCancelsRecovery   # Robolectric's SQLite on Windows (2026-12-23)

@@ -1,0 +1,28 @@
+# The topic branches in personal, in merge order (sync-upstream.sh reads this).
+# <branch> [parent=<branch it is stacked on>] [hub]
+#   parent  rebased with --onto the parent's new tip (default: main)
+fix/dexcom-g7-link
+feat/dexcom-g7-watch parent=fix/dexcom-g7-link
+feat/wear-read-toggle parent=feat/dexcom-g7-watch
+feat/floating-glucose
+fix/wear-app
+feat/glucose-display
+fix/nightscout
+fix/nightscout-token-log
+fix/restart-after-update
+fix/health-connect
+fix/health-connect-workout-steps
+feat/persistent-low-alarm
+fix/wear-alarm-settings-sync
+feat/alarm-routing
+feat/alarm-history
+feat/readings-as-dots
+fix/wear-remove-native-sensor
+fix/sensor-expiry-expected-end
+fix/glucose-display-conversion
+fix/trend-arrow-shared
+fix/connect-pending-latch
+fix/sensor-warmup-status
+fix/dexcom-warmup-signal-loss
+feat/quick-treatment-entry
+fix/dexcom-fresh-pairing-keys

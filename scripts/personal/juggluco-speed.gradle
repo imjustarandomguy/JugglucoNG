@@ -1,0 +1,94 @@
+// Personal Gradle init script: faster local builds and tests (measured 2026-10-11).
+// scripts/personal/test.sh passes it with --init-script; for a build, add
+// `--init-script scripts/personal/juggluco-speed.gradle`. Copying it to ~/.gradle/init.d/
+// would apply it to every Gradle build on the machine (the owner's call).
+//
+// 1. BUILD_TIME from the HEAD commit time instead of System.currentTimeMillis(): the
+//    current time changed BuildConfig on every new configuration (new --tests filter,
+//    -P value or worktree), which recompiled everything and kept the build cache from
+//    ever hitting. Targeted test run 56 s -> ~12 s. The label comes out in UTC.
+// 2. Kotlin -Xbackend-threads=0: cold compile about 21 % faster.
+// 3. ASM 9.9 for the unit tests: Robolectric 4.14's own cannot read JDK 25 classes, so about
+//    1,660 tests could not start here (2026-12-23).
+// 4. The watch face step (upstream #1240) through Git's bash; without it no wear build or
+//    wear test works on Windows.
+// 5. TEST_FORKS=<n> (environment): unit tests in n processes, up to 2 GB each. Default 1.
+allprojects { p ->
+    p.pluginManager.withPlugin('com.android.application') {
+        def head = p.providers.exec {
+            commandLine 'git', '-C', p.rootDir.absolutePath, 'log', '-1', '--format=%ct'
+            ignoreExitValue = true
+        }.standardOutput.asText
+        p.afterEvaluate {
+            def secs = head.getOrElse('').trim()
+            def label = secs.isLong()
+                ? new java.text.SimpleDateFormat('HH:mm:ss dd-MMM-yyyy').format(new Date(secs.toLong() * 1000L))
+                : 'unknown'
+            p.android.defaultConfig.buildConfigField('String', 'BUILD_TIME', "\"${label}\"")
+        }
+    }
+    p.tasks.configureEach { t ->
+        if (t.class.name.contains('KotlinCompile') && t.hasProperty('compilerOptions'))
+            t.compilerOptions.freeCompilerArgs.add('-Xbackend-threads=0')
+    }
+}
+allprojects { p ->
+    // Robolectric 4.14 brings ASM 9.7.1, which cannot read JDK 25 classes (version 69).
+    p.configurations.configureEach { c ->
+        if (c.name.endsWith('UnitTestRuntimeClasspath'))
+            c.resolutionStrategy.eachDependency { d ->
+                if (d.requested.group == 'org.ow2.asm') d.useVersion('9.9')
+            }
+    }
+}
+
+// Upstream's BuildWatchFaceTask (#1240) runs `bash watchface/build.sh`. On Windows, CreateProcess
+// finds System32\bash.exe (WSL, not installed) before Git's, the SDK has apksigner.bat only, and
+// the validator prints CRLF. This runs the same script through Git's bash with those two edits.
+abstract class WatchFaceOnWindows implements Action<Task> {
+    @javax.inject.Inject abstract org.gradle.process.ExecOperations getExec()
+    void execute(Task t) {
+        def git = ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files/Git/usr/bin/bash.exe'].find { new File(it).exists() }
+        if (git == null) throw new GradleException('Git for Windows bash not found')
+        def assets = t.assetsDir.get().asFile, res = t.resDir.get().asFile
+        assets.mkdirs(); res.mkdirs()
+        def script = t.buildScript.get().asFile
+        def body = script.getText('UTF-8').replace('\r\n', '\n')
+        def edited = body.replace('$BUILD_TOOLS/apksigner"', '$BUILD_TOOLS/apksigner.bat"')
+            .replace('--package_name="$APP_PACKAGE" 2>&1)"', '--package_name="$APP_PACKAGE" 2>&1 | tr -d \'\\r\')"')
+        if (edited.count('apksigner.bat"') != body.count('$BUILD_TOOLS/apksigner"') || !edited.contains("tr -d '\\r'") || !edited.contains('cd "$(dirname "$0")"'))
+            throw new GradleException('watchface/build.sh changed: update WatchFaceOnWindows in juggluco-speed.gradle')
+        def slash = { File f -> f.absolutePath.replace('\\', '/') }
+        // The edited copy still works in the script's own directory.
+        def run = new File(t.temporaryDir, 'build-windows.sh')
+        run.setText(edited.replace('cd "$(dirname "$0")"', "cd '" + slash(script.parentFile) + "'"), 'UTF-8')
+        exec.exec { spec ->
+            spec.commandLine(git, slash(run))
+            spec.environment('PATH', System.getProperty('java.home') + '\\bin;' + System.getenv('PATH'))
+            spec.environment('APP_PACKAGE', t.appPackage.get())
+            spec.environment('OUTPUT_APK', slash(new File(assets, 'default_watchface.apk')))
+            spec.environment('VALIDATOR_JAR', slash(t.validatorJar.get().asFile))
+            spec.environment('TOKEN_XML_OUTPUT', slash(new File(res, 'values/watchface_token.xml')))
+            spec.environment('ANDROID_HOME', t.androidHome.get().replace('\\', '/'))
+            spec.environment('KEYSTORE_FILE', t.keystoreFile.present ? slash(t.keystoreFile.get().asFile) : '')
+            spec.environment('KEYSTORE_PASSWORD', t.keystorePassword.getOrElse(''))
+            spec.environment('KEY_ALIAS', t.keyAlias.getOrElse(''))
+            spec.environment('KEY_PASSWORD', t.keyPassword.getOrElse(''))
+        }
+    }
+}
+if (System.getProperty('os.name').startsWith('Windows')) {
+    allprojects { p ->
+        p.tasks.configureEach { t ->
+            if (t.class.name.contains('BuildWatchFaceTask')) {
+                t.actions = []
+                t.doLast(p.objects.newInstance(WatchFaceOnWindows))
+            }
+        }
+    }
+}
+
+def testForks = (System.getenv('TEST_FORKS') ?: '1').toInteger()
+if (testForks > 1) {
+    allprojects { p -> p.tasks.withType(Test).configureEach { it.maxParallelForks = testForks } }
+}
