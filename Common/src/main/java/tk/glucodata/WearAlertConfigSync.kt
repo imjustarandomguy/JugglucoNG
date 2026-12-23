@@ -1,6 +1,7 @@
 package tk.glucodata
 
 import kotlin.math.round
+import tk.glucodata.alerts.AlarmRoutingMode
 import tk.glucodata.alerts.AlertConfig
 import tk.glucodata.alerts.AlertDefaults
 import tk.glucodata.alerts.AlertDeliveryMode
@@ -12,6 +13,7 @@ import tk.glucodata.alerts.HapticProfile
 import tk.glucodata.alerts.sanitizeAlertDurationSeconds
 import tk.glucodata.alerts.sanitizeExpiryWarningMinutes
 import tk.glucodata.alerts.sanitizeSoundDelaySeconds
+import tk.glucodata.alerts.WatchAlarmStyle
 
 /**
  * Phone → watch mirror for full built-in alert configurations.
@@ -39,6 +41,8 @@ object WearAlertConfigSync {
     private const val GLOBAL_SAME_DIR_SUPP = "sameDirSupp"
     private const val GLOBAL_ACK_HIGH_COV = "ackHighCov"
     private const val GLOBAL_DISMISS_ACTION = "dismissAction"
+    private const val GLOBAL_ALARM_ROUTING = "alarmRouting"
+    private const val GLOBAL_WATCH_ALARM_STYLE = "watchAlarmStyle"
 
     private const val F_ENABLED = "enabled"
     private const val F_THRESHOLD = "threshold"
@@ -81,6 +85,9 @@ object WearAlertConfigSync {
         val sameDirectionSuppressionMinutes: Int = AlertDefaults.SAME_DIRECTION_SUPPRESSION_MINUTES,
         val acknowledgedHighCoverageEnabled: Boolean = AlertDefaults.ACKNOWLEDGED_HIGH_COVERAGE_ENABLED,
         val notificationDismissAction: AlertNotificationDismissAction = AlertNotificationDismissAction.DISMISS,
+        // From a phone that does not say, or says something unknown here: both devices ring.
+        val alarmRouting: AlarmRoutingMode = AlarmRoutingMode.BOTH,
+        val watchAlarmStyle: WatchAlarmStyle = WatchAlarmStyle.SAME_AS_PHONE,
         // Older watches can still apply the known types, but must not acknowledge the whole payload.
         val hasUnsupportedTypes: Boolean = false,
         // Alerts that came without a usable volume or vibration pattern: the watch keeps its own.
@@ -106,6 +113,8 @@ object WearAlertConfigSync {
             notificationDismissAction = runCatching {
                 AlertRepository.loadNotificationDismissAction()
             }.getOrDefault(AlertNotificationDismissAction.DISMISS),
+            alarmRouting = runCatching { AlertRepository.loadAlarmRouting() }.getOrDefault(AlarmRoutingMode.BOTH),
+            watchAlarmStyle = runCatching { AlertRepository.loadWatchAlarmStyle() }.getOrDefault(WatchAlarmStyle.SAME_AS_PHONE),
         )
     }
 
@@ -116,6 +125,8 @@ object WearAlertConfigSync {
         append(PREFIX_GLOBAL).append(GLOBAL_SAME_DIR_SUPP).append('=').append(snapshot.sameDirectionSuppressionMinutes).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_ACK_HIGH_COV).append('=').append(snapshot.acknowledgedHighCoverageEnabled).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_DISMISS_ACTION).append('=').append(snapshot.notificationDismissAction.name).append('\n')
+        append(PREFIX_GLOBAL).append(GLOBAL_ALARM_ROUTING).append('=').append(snapshot.alarmRouting.name).append('\n')
+        append(PREFIX_GLOBAL).append(GLOBAL_WATCH_ALARM_STYLE).append('=').append(snapshot.watchAlarmStyle.name).append('\n')
 
         snapshot.configs.forEach { config ->
             val prefix = "$PREFIX_ALERT${config.type.id}:"
@@ -283,6 +294,8 @@ object WearAlertConfigSync {
             sameDirectionSuppressionMinutes = sameDirSupp,
             acknowledgedHighCoverageEnabled = ackHighCov,
             notificationDismissAction = dismissAction,
+            alarmRouting = parseEnum(globals[GLOBAL_ALARM_ROUTING], AlarmRoutingMode.BOTH),
+            watchAlarmStyle = parseEnum(globals[GLOBAL_WATCH_ALARM_STYLE], WatchAlarmStyle.SAME_AS_PHONE),
             hasUnsupportedTypes = perAlert.size != configs.size,
             volumeNotSent = volumeNotSent,
             hapticNotSent = hapticNotSent,
@@ -364,6 +377,8 @@ object WearAlertConfigSync {
                 sameDirectionSuppressionMinutes = snapshot.sameDirectionSuppressionMinutes,
                 acknowledgedHighCoverageEnabled = snapshot.acknowledgedHighCoverageEnabled,
                 notificationDismissAction = snapshot.notificationDismissAction,
+                alarmRouting = snapshot.alarmRouting,
+                watchAlarmStyle = snapshot.watchAlarmStyle,
             )
         }.onFailure { Log.stack(LOG_ID, "apply globals", it) }
 
