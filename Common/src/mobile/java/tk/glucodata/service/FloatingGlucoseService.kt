@@ -265,7 +265,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         
         return builder.setOngoing(true)
             .setSmallIcon(icon)
-            .setContentTitle("JugglucoNG Overlay")
+            .setContentTitle(getString(tk.glucodata.R.string.app_name))
             .setContentText("Service is running")
             .setCategory(android.app.Notification.CATEGORY_SERVICE)
             .build()

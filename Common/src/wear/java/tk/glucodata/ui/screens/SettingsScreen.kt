@@ -32,7 +32,9 @@ fun SettingsScreen(
     // The phone's last report, requested on entry.
     val toggles by tk.glucodata.WearToggleSync.state.collectAsState()
     LaunchedEffect(Unit) { tk.glucodata.WearToggleSync.requestState() }
-
+    val journalSettings = androidx.compose.runtime.remember(context) { WearJournalChartSettings(context) }
+    val showJournal by journalSettings.visible.collectAsState(journalSettings.current())
+    val journal by tk.glucodata.WearJournalSync.journal.collectAsState()
     ScreenScaffold(timeText = { TimeText() }) {
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -74,6 +76,16 @@ fun SettingsScreen(
                     label = { Text(stringResource(R.string.display_show_delta_title)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            if (journal.enabled) {
+                item {
+                    androidx.wear.compose.material3.SwitchButton(
+                        checked = showJournal,
+                        onCheckedChange = journalSettings::setVisible,
+                        label = { Text(stringResource(R.string.wear_journal_on_chart)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             item {
                 WearNavigationRow(
