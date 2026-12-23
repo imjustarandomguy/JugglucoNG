@@ -1000,6 +1000,9 @@ object WearSync2 {
             // it is the one holding the sensor.
             autoIntegration = WearCalibrationMode(canonicalIntegrationAnchors(serial, false)),
             rawIntegration = WearCalibrationMode(canonicalIntegrationAnchors(serial, true)),
+            // So the watch stops offering calibration the user switched off here.
+            autoDisabled = !CalibrationAccess.isEnabledForMode(false, serial),
+            rawDisabled = !CalibrationAccess.isEnabledForMode(true, serial),
         )
 
     private fun integratesUserCalibration(serial: String, isRawMode: Boolean): Boolean =

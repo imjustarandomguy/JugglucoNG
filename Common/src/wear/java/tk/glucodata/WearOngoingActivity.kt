@@ -131,11 +131,24 @@ object WearOngoingActivity : OngoingNotification {
         }
     }
 
-    private fun statusText(context: Context): String =
-        runCatching { CurrentDisplaySource.resolveCurrent()?.primaryStr }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: context.getString(R.string.novalue)
+    private fun statusText(context: Context): String {
+        val current = runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull()
+        return freshValueText(
+            current?.primaryStr,
+            current?.timeMillis ?: 0L,
+            System.currentTimeMillis(),
+            Notify.glucosetimeout,
+        ) ?: context.getString(R.string.novalue)
+    }
+
+    /**
+     * [valueText] while its reading is current, by the rule the phone's notification
+     * uses, and null once the reading is older than [timeoutMs]. The resolver falls back
+     * to history well past the timeout, so without this the status went on showing the
+     * last value as if it were live after readings stopped.
+     */
+    internal fun freshValueText(valueText: String?, readingTimeMs: Long, nowMs: Long, timeoutMs: Long): String? =
+        valueText?.takeIf { it.isNotBlank() && NotificationRefreshPolicy.isFresh(readingTimeMs, nowMs, timeoutMs) }
 
     private fun status(text: String): Status = Status.forPart(Status.TextPart(text))
 

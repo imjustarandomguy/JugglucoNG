@@ -752,17 +752,20 @@ object CurrentDisplaySource {
         val liveAuto = current.numericValue.takeIf { it.isFinite() && it > 0.1f } ?: Float.NaN
         val liveRawDirect = current.rawNumericValue.takeIf { it.isFinite() && it > 0.1f }
         val isNativeSnapshot = current.source == "native"
-        val latestHistory = points.lastOrNull()
-        if (latestHistory != null &&
-            kotlin.math.abs(latestHistory.timestamp - current.timeMillis) <= MATCH_WINDOW_MS &&
-            (!preferIncomingSample || latestHistory.timestamp == current.timeMillis) &&
-            (hasUsableDisplayLane(latestHistory, viewMode) ||
-                (isNativeSnapshot && !liveAddsMissingLane(latestHistory, liveAuto, liveRawDirect)))
+        // The same rule as DisplayTrendSource.augmentHistory, which merges this snapshot
+        // into the same rows again for its trend: either both find the reading's row, or
+        // neither does.
+        val storedRow = DisplayTrendSource.storedRowIndex(points, current.timeMillis)
+        val ownRow = points.getOrNull(storedRow)
+        if (ownRow != null &&
+            (!preferIncomingSample || ownRow.timestamp == current.timeMillis) &&
+            (hasUsableDisplayLane(ownRow, viewMode) ||
+                (isNativeSnapshot && !liveAddsMissingLane(ownRow, liveAuto, liveRawDirect)))
         ) {
             return points
         }
-        // liveRawIsFallback signals to preferRicherLivePoint that, on an exact
-        // timestamp merge, history's raw should win — the candidate has no real
+        // liveRawIsFallback signals to preferRicherLivePoint that, merged onto its
+        // own row, history's raw should win — the candidate has no real
         // raw to contribute. It is intentionally NOT baked into the candidate's
         // own rawValue: doing so would put the auto value into the raw lane,
         // and a non-exact insertion (Sibionics live arriving offset from history)
@@ -781,6 +784,14 @@ object CurrentDisplaySource {
         )
         if (points.isEmpty()) {
             return listOf(candidate)
+        }
+        if (ownRow != null && ownRow.timestamp != current.timeMillis) {
+            // The reading's own row under another time: one point at the live time, not
+            // two. Nearest to the live time, the row moves there without passing another.
+            return points.toMutableList().also {
+                it[storedRow] = preferRicherLivePoint(ownRow, candidate, liveRawIsFallback, isNativeSnapshot)
+                    .apply { timestamp = current.timeMillis }
+            }
         }
 
         val merged = ArrayList<GlucosePoint>(points.size + 1)

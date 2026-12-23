@@ -51,10 +51,14 @@ private fun calibrateRouteFor(point: tk.glucodata.GlucosePoint): String {
 /**
  * With the journal enabled a reading tap offers the same two choices the phone
  * does; with it off it calibrates directly, against that reading's timeframe.
+ * Callers make readings tappable only when calibration or the journal is available.
  */
 private fun readingTapRouteFor(point: tk.glucodata.GlucosePoint): String {
     if (!tk.glucodata.ui.screens.ReadingActions.journalAvailable()) {
         return calibrateRouteFor(point)
+    }
+    if (!tk.glucodata.ui.screens.ReadingActions.calibrationAvailable()) {
+        return "${WearRoutes.JOURNAL_ENTRY}?insulin=1&reading=${point.timestamp}"
     }
     val action = tk.glucodata.ui.screens.ReadingActions.resolve(point.timestamp)
     val sensorMgdl = if (tk.glucodata.Applic.unit == 1) point.value * 18.0182f else point.value
@@ -111,7 +115,11 @@ private fun WearNavContent(navController: androidx.navigation.NavHostController)
             composable(WearRoutes.CHART) { ChartScreen() }
             composable(WearRoutes.READINGS) {
                 RecentReadingsScreen(
-                    onCalibrateReading = { point -> navController.navigate(readingTapRouteFor(point)) },
+                    onCalibrateReading = if (tk.glucodata.ui.screens.ReadingActions.readingTapAvailable()) {
+                        { point -> navController.navigate(readingTapRouteFor(point)) }
+                    } else {
+                        null
+                    },
                 )
             }
             composable(WearRoutes.CALIBRATIONS) {
@@ -187,6 +195,7 @@ private fun WearNavContent(navController: androidx.navigation.NavHostController)
                 val reading = entry.arguments?.getString("reading") ?: "0"
                 tk.glucodata.ui.screens.ReadingActionChooser(
                     hasCalibration = (ts.toLongOrNull() ?: 0L) > 0L,
+                    canCalibrate = tk.glucodata.ui.screens.ReadingActions.calibrationAvailable(),
                     onAddJournal = {
                         navController.navigate("${WearRoutes.JOURNAL_ENTRY}?insulin=1&reading=$reading")
                     },
