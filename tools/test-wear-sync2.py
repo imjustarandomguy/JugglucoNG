@@ -432,7 +432,7 @@ kotlin += method('private fun serveSensorSince(') + '\n'
 kotlin += method('private fun sendChunk(') + '\n'
 # Keep the production data classes, overloads and trailer decoders in the same object.
 kotlin += source[source.index('    internal data class SealedWireEntry('):source.index('    private fun sendChunk(')]
-kotlin += source[source.index('    internal fun encodeChunk('):source.index('    /** Canonical storage name')] + '\n}\n'
+kotlin += source[source.index('    internal fun encodeChunk('):source.index('    /**\n     * Canonical storage name')] + '\n}\n'
 forecast = (root / 'Common/src/main/java/tk/glucodata/data/prediction/WearForecastTransport.kt').read_text()
 kotlin += method('internal fun calibrationKey(', forecast) + '\n'
 kotlin += (root / 'Common/src/main/java/tk/glucodata/NotificationHistorySource.kt').read_text().replace(
