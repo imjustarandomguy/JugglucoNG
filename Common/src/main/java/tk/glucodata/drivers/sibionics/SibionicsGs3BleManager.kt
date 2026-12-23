@@ -1598,7 +1598,7 @@ class SibionicsGs3BleManager(
     }
 
     private fun toDisplay(mgdl: Float): Float =
-        if (Applic.unit == 1) mgdl / SibionicsConstants.MGDL_PER_MMOLL else mgdl
+        tk.glucodata.ui.util.GlucoseFormatter.displayFromMgDl(mgdl, Applic.unit == 1)
 
     private fun connectedStatus(): String =
         runCatching { Applic.app.getString(R.string.status_connected) }.getOrDefault("Connected")

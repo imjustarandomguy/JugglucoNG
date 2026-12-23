@@ -25,6 +25,7 @@ import tk.glucodata.Natives
 import tk.glucodata.SensorBluetooth
 import tk.glucodata.SuperGattCallback
 import tk.glucodata.drivers.VirtualGlucoseSensorBridge
+import tk.glucodata.ui.util.GlucoseFormatter
 
 /**
  * After a disconnect the patch has to come back on its own. These cover the ways the first
@@ -210,7 +211,7 @@ class MedtrumReconnectLifecycleTest {
 
         val mmol = MedtrumBleManager.liveLane(144f, unit = 1)
         assertFalse(mmol.isResolved)
-        assertEquals(144f / 18.0182f, mmol.stockAuto, 0.001f)
+        assertEquals(GlucoseFormatter.displayFromMgDl(144f, true), mmol.stockAuto, 0f)
     }
 
     @Test
