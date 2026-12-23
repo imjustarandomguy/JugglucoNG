@@ -153,6 +153,7 @@ class android {static class os {static class Build extends tk.glucodata.Build {}
 class CloneSensorRegistry {static boolean clone;static boolean isCloneSensor(String s){return clone;}}
 class SensorOwnershipRuntime {static boolean blocked;static boolean blocksLocalConnection(String s){return blocked;}}
 class Natives {
+    static void dexNewKeys(long ptr){}
     static String stored="F0:00:00:00:00:01";
     static long lastGlucose=-1;static boolean aesSuccess=true;static int resets;
     static long sampleAge, result=100, packetStatus;static boolean saveName;
