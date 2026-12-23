@@ -29,6 +29,7 @@ methods = [method(dex, x) for x in [
 ]]
 fields = [re.search(r'private long backfillRoomSyncFromMsec=0L;', dex).group(0)]
 fields += re.findall(r'private static final long DEXCOM_RESULT_\w+ = \d+L;', dex)
+fields += re.findall(r'private static final (?:long|int) DEXCOM_(?:PREVIOUS_READING_AGE|GLUCOSE_ASK_AGAIN|SAME_READING)_(?:MS|MAX) = \w+;', dex)
 # Every saved backfill notification must queue the Room copy, not only our own request.
 changed = method(dex, 'public void onCharacteristicChanged(@NonNull')
 assert re.search(r'saved\s*=\s*Natives\.dexbackfill\(dataptr,\s*value\);\s*\n\s*if\s*\(saved\)\s*noteBackfillRecords\(value\);', changed), 'backfill notifications must queue a Room sync'
@@ -76,6 +77,7 @@ class DexGattCallback extends Base {
     long warmupMsec(){return DEXCOM_WARMUP_MSEC;}
     void handleGlucoseResult(long res,long t){}
     void saveDeviceName(){}
+    int glucoseAskedAgain;long publishedSampleMs;void askGlucoseAgain(Object gatt){}
     void releaselock(){}
     void resetconnect(){backfilled=false;}
 '''
