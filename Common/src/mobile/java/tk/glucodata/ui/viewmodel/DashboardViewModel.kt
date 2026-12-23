@@ -2003,6 +2003,8 @@ class DashboardViewModel(
                 Natives.alarmprelow(), Natives.alarmprehigh()
             )
         }
+        // Written past AlertRepository.saveConfig, so the watch's copy is pushed from here.
+        tk.glucodata.WearAlertConfigSync.push()
         refreshData()
         refreshNotificationPredictionSurfaces(tk.glucodata.Applic.app)
         tk.glucodata.GlucoseColorSync.push()

@@ -237,6 +237,8 @@ class WearAlertConfigSyncTests {
             overrideDND = true,
             soundEnabled = false,
             vibrationEnabled = true,
+            soundVolumePercent = 45,
+            hapticProfile = HapticProfile.ESCALATING,
             soundDelayEnabled = true,
             soundDelaySeconds = 45,
             defaultSnoozeMinutes = 25,
@@ -274,8 +276,8 @@ class WearAlertConfigSyncTests {
         val encoded = WearAlertConfigSync.encode(snapshot)
         val wire = encoded.toString(Charsets.UTF_8)
         assertTrue(wire.startsWith("${WearProtocol.versionLine()}\n"))
-        assertFalse(wire.contains(":soundVol="))
-        assertFalse(wire.contains(":haptic="))
+        assertTrue(wire.contains("a:${AlertType.HIGH.id}:soundVol=45\n"))
+        assertTrue(wire.contains("a:${AlertType.HIGH.id}:haptic=ESCALATING\n"))
 
         val decoded = WearAlertConfigSync.decode(encoded)
         assertNotNull(decoded)
@@ -351,16 +353,16 @@ class WearAlertConfigSyncTests {
             vibrationEnabled = false,
         )
 
-        // Same unit: verbatim threshold; local ringtone, flash, volume, and haptic profile preserved,
-        // while phone sound/vibration enablement syncs.
+        // Same unit: verbatim threshold; local ringtone and flash preserved, while the phone's
+        // sound/vibration enablement, volume, and haptic profile sync.
         val sameUnit = WearAlertConfigSync.resolveForTarget(phoneHighMmol, watchLocal, sourceIsMmol = true, targetIsMmol = true)
         assertEquals(10.0f, sameUnit.threshold)
         assertEquals(0.6f, sameUnit.rearmMargin)
         assertEquals(1.5f, sameUnit.fallRateSuppress)
         assertEquals("content://watch/ringtone/local", sameUnit.customSoundUri)
         assertFalse(sameUnit.flashEnabled)
-        assertEquals(85, sameUnit.soundVolumePercent)
-        assertEquals(HapticProfile.SOFT, sameUnit.hapticProfile)
+        assertEquals(35, sameUnit.soundVolumePercent)
+        assertEquals(HapticProfile.STRONG, sameUnit.hapticProfile)
         assertFalse(sameUnit.soundEnabled)
         assertTrue(sameUnit.vibrationEnabled)
 
@@ -481,6 +483,16 @@ class WearAlertConfigSyncTests {
             ),
         )
         assertEquals(1, WearAlertConfigSync.apply(sameLoss, targetIsMmol = true))
+        assertEquals(0, setLossAlarmCalls)
+        assertEquals(oldReadingMs, SuperGattCallback.lastfoundL)
+
+        // A new volume and vibration pattern are stored without touching the timer either.
+        val louderLoss = sameLoss.copy(
+            configs = sameLoss.configs.map { it.copy(soundVolumePercent = 95, hapticProfile = HapticProfile.SOFT) },
+        )
+        assertEquals(1, WearAlertConfigSync.apply(louderLoss, targetIsMmol = true))
+        assertEquals(95, AlertRepository.loadConfig(AlertType.LOSS).soundVolumePercent)
+        assertEquals(HapticProfile.SOFT, AlertRepository.loadConfig(AlertType.LOSS).hapticProfile)
         assertEquals(0, setLossAlarmCalls)
         assertEquals(oldReadingMs, SuperGattCallback.lastfoundL)
 

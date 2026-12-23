@@ -6,7 +6,9 @@ import tk.glucodata.alerts.AlertDefaults
 import tk.glucodata.alerts.AlertDeliveryMode
 import tk.glucodata.alerts.AlertNotificationDismissAction
 import tk.glucodata.alerts.AlertRepository
+import tk.glucodata.alerts.AlertSoundVolume
 import tk.glucodata.alerts.AlertType
+import tk.glucodata.alerts.HapticProfile
 import tk.glucodata.alerts.sanitizeAlertDurationSeconds
 import tk.glucodata.alerts.sanitizeExpiryWarningMinutes
 import tk.glucodata.alerts.sanitizeSoundDelaySeconds
@@ -20,9 +22,10 @@ import tk.glucodata.alerts.sanitizeSoundDelaySeconds
  * 10.0 mmol/L on the phone, or audible alarms on the watch after sound was disabled on
  * the phone).
  *
- * The phone remains authoritative for configuration. Device-local fields (custom ringtone
- * content URIs, phone camera flash, sound volume, and haptic profile) are preserved on
- * the receiving watch.
+ * The phone remains authoritative for configuration, each alert's sound volume and
+ * vibration pattern included: the watch has no setting of its own for them. Device-local
+ * fields (custom ringtone content URIs and phone camera flash) are preserved on the
+ * receiving watch, and so is a volume or pattern the phone did not send (an older build).
  */
 object WearAlertConfigSync {
     private const val LOG_ID = "WearAlertConfigSync"
@@ -56,6 +59,8 @@ object WearAlertConfigSync {
     private const val F_DND = "dnd"
     private const val F_SOUND = "sound"
     private const val F_VIBRATION = "vibration"
+    private const val F_SOUND_VOLUME = "soundVol"
+    private const val F_HAPTIC = "haptic"
     private const val F_SOUND_DELAY_ON = "soundDelayOn"
     private const val F_SOUND_DELAY_SEC = "soundDelaySec"
     private const val F_SNOOZE = "snooze"
@@ -78,6 +83,9 @@ object WearAlertConfigSync {
         val notificationDismissAction: AlertNotificationDismissAction = AlertNotificationDismissAction.DISMISS,
         // Older watches can still apply the known types, but must not acknowledge the whole payload.
         val hasUnsupportedTypes: Boolean = false,
+        // Alerts that came without a usable volume or vibration pattern: the watch keeps its own.
+        val volumeNotSent: Set<AlertType> = emptySet(),
+        val hapticNotSent: Set<AlertType> = emptySet(),
     )
 
     @JvmStatic
@@ -133,6 +141,8 @@ object WearAlertConfigSync {
             line(F_DND, config.overrideDND)
             line(F_SOUND, config.soundEnabled)
             line(F_VIBRATION, config.vibrationEnabled)
+            line(F_SOUND_VOLUME, AlertSoundVolume.sanitize(config.soundVolumePercent))
+            line(F_HAPTIC, config.hapticProfile.name)
             line(F_SOUND_DELAY_ON, config.soundDelayEnabled)
             line(F_SOUND_DELAY_SEC, sanitizeSoundDelaySeconds(config.type, config.soundDelaySeconds))
             line(F_SNOOZE, config.defaultSnoozeMinutes)
@@ -194,10 +204,16 @@ object WearAlertConfigSync {
         val sourceIsMmol = (unitValue ?: return null) == 1
         if (perAlert.isEmpty()) return null
 
+        val volumeNotSent = LinkedHashSet<AlertType>()
+        val hapticNotSent = LinkedHashSet<AlertType>()
         val configs = ArrayList<AlertConfig>(perAlert.size)
         perAlert.forEach { (typeId, fields) ->
             val type = AlertType.settingsEntries.firstOrNull { it.id == typeId } ?: return@forEach
             val base = AlertDefaults.defaultConfig(type, sourceIsMmol)
+            val volume = fields[F_SOUND_VOLUME]?.toIntOrNull()
+            if (volume == null) volumeNotSent += type
+            val haptic = HapticProfile.entries.firstOrNull { it.name == fields[F_HAPTIC] }
+            if (haptic == null) hapticNotSent += type
             val parsed = base.copy(
                 enabled = fields[F_ENABLED]?.toBooleanStrictOrNull() ?: base.enabled,
                 threshold = parseNullableFloat(fields, F_THRESHOLD, base.threshold)?.takeIf { it > 0f },
@@ -220,6 +236,8 @@ object WearAlertConfigSync {
                 overrideDND = fields[F_DND]?.toBooleanStrictOrNull() ?: base.overrideDND,
                 soundEnabled = fields[F_SOUND]?.toBooleanStrictOrNull() ?: base.soundEnabled,
                 vibrationEnabled = fields[F_VIBRATION]?.toBooleanStrictOrNull() ?: base.vibrationEnabled,
+                soundVolumePercent = volume?.let(AlertSoundVolume::sanitize) ?: base.soundVolumePercent,
+                hapticProfile = haptic ?: base.hapticProfile,
                 soundDelayEnabled = fields[F_SOUND_DELAY_ON]?.toBooleanStrictOrNull() ?: base.soundDelayEnabled,
                 soundDelaySeconds = sanitizeSoundDelaySeconds(
                     type,
@@ -266,6 +284,8 @@ object WearAlertConfigSync {
             acknowledgedHighCoverageEnabled = ackHighCov,
             notificationDismissAction = dismissAction,
             hasUnsupportedTypes = perAlert.size != configs.size,
+            volumeNotSent = volumeNotSent,
+            hapticNotSent = hapticNotSent,
         )
     }
 
@@ -306,7 +326,7 @@ object WearAlertConfigSync {
 
     /**
      * Adapts one phone-authored [AlertConfig] for the watch: converts display-unit fields if
-     * needed and preserves device-local ringtone URI, flash, volume, and haptic profile.
+     * needed and preserves the device-local ringtone URI and flash.
      */
     internal fun resolveForTarget(
         incoming: AlertConfig,
@@ -320,9 +340,23 @@ object WearAlertConfigSync {
         deltaBorder = convertDisplayUnit(incoming.deltaBorder, sourceIsMmol, targetIsMmol)?.takeIf { it > 0f },
         customSoundUri = existingLocal.customSoundUri,
         flashEnabled = existingLocal.flashEnabled,
-        soundVolumePercent = existingLocal.soundVolumePercent,
-        hapticProfile = existingLocal.hapticProfile,
     )
+
+    /** [resolveForTarget], keeping the watch's own volume or pattern where [snapshot] brought none. */
+    internal fun resolveForTarget(
+        snapshot: Snapshot,
+        incoming: AlertConfig,
+        existingLocal: AlertConfig,
+        targetIsMmol: Boolean,
+    ): AlertConfig {
+        val resolved = resolveForTarget(incoming, existingLocal, snapshot.sourceIsMmol, targetIsMmol)
+        return resolved.copy(
+            soundVolumePercent =
+                if (incoming.type in snapshot.volumeNotSent) existingLocal.soundVolumePercent else resolved.soundVolumePercent,
+            hapticProfile =
+                if (incoming.type in snapshot.hapticNotSent) existingLocal.hapticProfile else resolved.hapticProfile,
+        )
+    }
 
     internal fun apply(snapshot: Snapshot, targetIsMmol: Boolean, onComplete: () -> Unit = {}): Int {
         val globals = runCatching {
@@ -337,7 +371,7 @@ object WearAlertConfigSync {
         snapshot.configs.forEach { incoming ->
             runCatching {
                 val existingLocal = AlertRepository.loadConfig(incoming.type)
-                val resolved = resolveForTarget(incoming, existingLocal, snapshot.sourceIsMmol, targetIsMmol)
+                val resolved = resolveForTarget(snapshot, incoming, existingLocal, targetIsMmol)
                 // A phone sending mg/dL already supplied the exact margin. The
                 // watch's rounded display value can represent two different edits.
                 AlertRepository.applySyncedConfigFromPhone(
