@@ -21,7 +21,8 @@ enum class AlertSummaryCategory(@StringRes val labelResId: Int) {
 
 internal fun alertSummaryCategoryFor(type: AlertType): AlertSummaryCategory? = when (type) {
     AlertType.LOW,
-    AlertType.VERY_LOW -> AlertSummaryCategory.LOWS
+    AlertType.VERY_LOW,
+    AlertType.PERSISTENT_LOW -> AlertSummaryCategory.LOWS
 
     AlertType.HIGH,
     AlertType.VERY_HIGH,

@@ -283,6 +283,22 @@ class WearAlertConfigSyncTests {
     }
 
     @Test
+    fun persistentLowsRiseHoldIsStoredOnTheWatch() {
+        val holding = AlertDefaults.defaultConfig(AlertType.PERSISTENT_LOW, isMmol = true)
+            .copy(enabled = true, riseRateSuppress = 1.5f)
+        fun sync(phone: AlertConfig): AlertConfig {
+            val snapshot = WearAlertConfigSync.Snapshot(sourceIsMmol = true, configs = listOf(phone))
+            val decoded = checkNotNull(WearAlertConfigSync.decode(WearAlertConfigSync.encode(snapshot)))
+            assertEquals(1, WearAlertConfigSync.apply(decoded, targetIsMmol = true))
+            return AlertRepository.loadConfig(AlertType.PERSISTENT_LOW)
+        }
+
+        assertEquals(1.5f, sync(holding).riseRateSuppress)
+        // Switched off on the phone, it is off on the watch too.
+        assertNull(sync(holding.copy(riseRateSuppress = null)).riseRateSuppress)
+    }
+
+    @Test
     fun unsupportedAlarmTypePreventsReceiptButKnownTypesStillApply() {
         val known = AlertDefaults.defaultConfig(AlertType.HIGH, isMmol = true)
         val wire = WearAlertConfigSync.encode(WearAlertConfigSync.Snapshot(true, listOf(known)))

@@ -46,6 +46,7 @@ object WearAlertConfigSync {
     private const val F_IOB_COVERAGE = "iobCoverage"
     private const val F_PRE_LOW_EVIDENCE = "preLowEvidence"
     private const val F_FALL_RATE_SUPPRESS = "fallRateSuppress"
+    private const val F_RISE_RATE_SUPPRESS = "riseRateSuppress"
     private const val F_DELTA_THRESHOLD = "deltaThreshold"
     private const val F_DELTA_COUNT = "deltaCount"
     private const val F_DELTA_BORDER = "deltaBorder"
@@ -122,6 +123,7 @@ object WearAlertConfigSync {
             line(F_IOB_COVERAGE, config.iobCoverageFactor)
             line(F_PRE_LOW_EVIDENCE, config.preLowEvidenceEnabled)
             line(F_FALL_RATE_SUPPRESS, config.fallRateSuppress)
+            line(F_RISE_RATE_SUPPRESS, config.riseRateSuppress)
             line(F_DELTA_THRESHOLD, config.deltaThreshold)
             line(F_DELTA_COUNT, config.deltaCount)
             line(F_DELTA_BORDER, config.deltaBorder)
@@ -206,6 +208,7 @@ object WearAlertConfigSync {
                 iobCoverageFactor = parseNullableFloat(fields, F_IOB_COVERAGE, base.iobCoverageFactor)?.coerceAtLeast(0f),
                 preLowEvidenceEnabled = fields[F_PRE_LOW_EVIDENCE]?.toBooleanStrictOrNull() ?: base.preLowEvidenceEnabled,
                 fallRateSuppress = parseNullableFloat(fields, F_FALL_RATE_SUPPRESS, base.fallRateSuppress)?.coerceAtLeast(0f),
+                riseRateSuppress = parseNullableFloat(fields, F_RISE_RATE_SUPPRESS, base.riseRateSuppress)?.coerceAtLeast(0f),
                 deltaThreshold = parseNullableFloat(fields, F_DELTA_THRESHOLD, base.deltaThreshold)?.takeIf { it > 0f },
                 deltaCount = parseNullableInt(fields, F_DELTA_COUNT, base.deltaCount)?.takeIf { it > 0 },
                 deltaBorder = parseNullableFloat(fields, F_DELTA_BORDER, base.deltaBorder)?.takeIf { it > 0f },
@@ -358,6 +361,10 @@ object WearAlertConfigSync {
         val targetIsMmol = runCatching { Applic.unit == 1 }.getOrDefault(snapshot.sourceIsMmol)
         var complete = false
         apply(snapshot, targetIsMmol) { complete = true }
+        // Check the alerts under what just arrived while this message keeps the
+        // watch awake: the runtime's 15 s check does not run while it sleeps.
+        runCatching { tk.glucodata.alerts.AlertRuntimeManager.ensureMonitoring() }
+            .onFailure { Log.stack(LOG_ID, "evaluate", it) }
         return complete
     }
 
