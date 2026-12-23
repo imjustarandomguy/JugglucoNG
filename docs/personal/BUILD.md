@@ -401,8 +401,8 @@ git push --force-with-lease=personal:$OLD origin personal
   - `verify` listed about 130 CHECK files. What settled them is a line check: every line a branch
     adds must be in the rebuild, every line it removes gone, and every line that only a merge or a
     personal commit held accounted for. It found nothing lost beyond the hand merges above.
-  - The Python harnesses must run on each branch AND on the rebuild (`python -I`, JBR's `bin` on
-    PATH, `PYTHONUTF8=1`): three branches had broken one unnoticed. 16 of the 29 cannot run
+  - The Python harnesses must run on each branch AND on the rebuild (`python -I -X utf8`, JBR's `bin`
+    on PATH): three branches had broken one unnoticed. 16 of the 29 cannot run
     here, on plain upstream either (Linux-only headers and libraries, `kotlinc`).
 - Full sync of **2026-11-14 (main f5b29d636, 506 upstream commits: #868 automatic sensor
   switching and #870 the watch takes a G7 over (one reader at a time), #830/#826/#780 Dexcom
