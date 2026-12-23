@@ -25,7 +25,9 @@ import tk.glucodata.data.food.FoodLibrary
 import tk.glucodata.data.food.FoodLibraryDatabase
 import tk.glucodata.data.food.recordFoodRestoreCommit
 import tk.glucodata.data.journal.JournalFoodEntity
+import tk.glucodata.data.journal.JournalInsulinDosing
 import tk.glucodata.data.journal.JournalInsulinPresetEntity
+import tk.glucodata.journal.InsulinReminders
 import java.io.File
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
@@ -246,6 +248,7 @@ object SettingsExporter {
         }
         val preferencesSummary = importSharedPreferences(context, replacement.preferences)
         val nativeFileCount = importNativeSettingsFiles(context, replacement.nativeFiles)
+        InsulinReminders.afterRestore(context)
 
         return ImportSummary(
             sharedPreferenceFiles = preferencesSummary.first,
@@ -609,6 +612,9 @@ object SettingsExporter {
             .putNullable("curveProfileId", curveProfileId)
             .put("curveModelVersion", curveModelVersion)
             .put("curveEvidence", curveEvidence)
+            .putNullable("doseStep", JournalInsulinDosing.sanitizeStep(doseStep)?.toDouble())
+            .putNullable("defaultDose", defaultDose?.toDouble())
+            .put("reminderTimes", reminderTimes)
     }
 
     private fun JournalFoodEntity.toJson(): JSONObject {
@@ -733,7 +739,12 @@ object SettingsExporter {
                         useForCalculation = item.backupBoolean("useForCalculation", !(isBuiltIn && sortOrder in setOf(1, 10))),
                         curveProfileId = item.optNullableString("curveProfileId"),
                         curveModelVersion = item.backupInt("curveModelVersion", 0),
-                        curveEvidence = item.backupString("curveEvidence", "unverified")
+                        curveEvidence = item.backupString("curveEvidence", "unverified"),
+                        doseStep = JournalInsulinDosing.storedStep(item.optNullableFloat("doseStep")),
+                        defaultDose = JournalInsulinDosing.sanitizeDefaultDose(item.optNullableFloat("defaultDose")),
+                        reminderTimes = JournalInsulinDosing.encodeReminderTimes(
+                            JournalInsulinDosing.decodeReminderTimes(item.optNullableString("reminderTimes"))
+                        )
                     )
                 )
             }

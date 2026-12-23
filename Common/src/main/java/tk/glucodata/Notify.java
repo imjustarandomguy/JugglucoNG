@@ -5248,6 +5248,8 @@ public class Notify {
         }
 
         GluNotBuilder.setVisibility(VISIBILITY_PUBLIC);
+        // Part of the fingerprint too: turning the quick log buttons on or off reposts at once.
+        final String journalLogActions = customPhone ? addJournalLogActions(GluNotBuilder) : "";
 
         // Voice readings: one tap from the shade, for those who use them (#840).
         // Part of the fingerprints, so a change made anywhere reposts the button.
@@ -5302,6 +5304,7 @@ public class Notify {
                         .add(newStatusText).add(shadeNight).add(displayGlucoseValue)
                         .add(glucose.sensorgen2)
                         .add((long) voiceAction)
+                        .add(journalLogActions)
                         .add(fallbackDisplay != null ? fallbackDisplay.getTimeMillis() : 0L)
                         .add((long) Applic.app.getResources().getConfiguration().hashCode())
                         .addPresentationPrefs(prefs)
@@ -5317,6 +5320,49 @@ public class Notify {
         }
         return new GlucoseNotificationContent(notif, fallbackDisplay, fingerprint, inputsFingerprint,
                 announcedReadingMillis, freshnessReadingMillis);
+    }
+
+    // The phone-only quick entry sheet (ui.journal.JournalQuickEntryActivity), named because
+    // src/main cannot see the class; Applic starts FloatingGlucoseService the same way.
+    private static final String JOURNAL_QUICK_ENTRY_ACTIVITY = "tk.glucodata.ui.journal.JournalQuickEntryActivity";
+    // One request code per action: PendingIntents that differ only in their extras are one.
+    private static final int JOURNAL_LOG_INSULIN_REQUEST = 0x4A4C;
+    private static final int JOURNAL_LOG_FOOD_REQUEST = 0x4A4D;
+
+    /**
+     * "Log insulin" and "Log food" on the ongoing glucose notification: the journal's entry sheet
+     * on that type, over whatever is on screen. Two actions under the custom views, which stay as
+     * they are; with the voice action (#840) that is Android's three. Which of the two, if any,
+     * is QuickLogButtons' to say. From the lock screen Android asks to unlock first. Returns the
+     * types added.
+     */
+    private static String addJournalLogActions(Notification.Builder builder) {
+        if (isWearable) return "";
+        try {
+            final java.util.List<String> types = QuickLogButtons.quickLogTypes(Applic.app);
+            for (String type : types) {
+                final boolean insulin = QuickLogButtons.QUICK_LOG_TYPE_INSULIN.equals(type);
+                builder.addAction(journalLogAction(type,
+                        insulin ? R.string.journal_quick_log_insulin : R.string.journal_quick_log_food,
+                        insulin ? JOURNAL_LOG_INSULIN_REQUEST : JOURNAL_LOG_FOOD_REQUEST));
+            }
+            return String.join(",", types);
+        } catch (Throwable th) {
+            Log.stack(LOG_ID, "addJournalLogActions", th);
+            return "";
+        }
+    }
+
+    private static Notification.Action journalLogAction(String type, int labelRes, int requestCode) {
+        final Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setClassName(Applic.app, JOURNAL_QUICK_ENTRY_ACTIVITY)
+                .putExtra(QuickLogButtons.QUICK_ENTRY_EXTRA_TYPE, type)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final PendingIntent pending = PendingIntent.getActivity(Applic.app, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | penmutable);
+        return new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(Applic.app, R.drawable.novalue),
+                Applic.app.getString(labelRes), pending).build();
     }
 
     Notification getforgroundnotification() {
