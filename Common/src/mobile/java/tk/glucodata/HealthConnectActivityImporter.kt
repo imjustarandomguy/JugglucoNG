@@ -64,8 +64,9 @@ internal class HealthConnectActivityImporter(
                 }
                 is StepsRecord -> {
                     counts.steps++
-                    // Each entry affects the forecast. Keep the existing cutoff until step
-                    // batches and overlapping exercise can be represented without inflating it.
+                    // Each entry affects the forecast. Keep the existing cutoff until step batches
+                    // can be represented without inflating it. Steps inside a workout are imported
+                    // too: the forecast leaves them out for as long as the workout is there.
                     record.takeIf { it.count >= 250L }?.toJournalActivity()
                 }
                 else -> null

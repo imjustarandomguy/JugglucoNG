@@ -9,6 +9,8 @@ import tk.glucodata.data.journal.journalFoodTailDelayMinutes
 import tk.glucodata.data.journal.journalFoodTailDurationMinutes
 import tk.glucodata.data.journal.journalFoodTailEquivalentCarbs
 import tk.glucodata.ui.GlucosePoint
+import tk.glucodata.ui.healthConnectExerciseId
+import tk.glucodata.ui.isRawHealthConnectStepBatch
 import tk.glucodata.ui.util.GlucoseFormatter
 import java.util.TimeZone
 import kotlin.math.exp
@@ -65,7 +67,13 @@ fun buildGlucosePrediction(
         entry.timestamp in (baselineTime - 36L * 60L * 60L * 1000L)..(baselineTime + horizonMinutes * 60_000L)
     }
 
-    fun journalDeltaAt(timestamp: Long): Float = relevantEntries.sumOf { entry ->
+    // Worked out from the journal as it is now, so a workout that arrives, moves or goes after
+    // its steps were imported changes what they count for.
+    val workouts = relevantEntries.mapNotNull { it.importedWorkoutSpan() }
+    val activitySpans = relevantEntries.map { it.activitySpans(workouts) }
+
+    fun journalDeltaAt(timestamp: Long): Float = relevantEntries.indices.sumOf { index ->
+        val entry = relevantEntries[index]
         val profile = settings.modelParametersAt(entry.timestamp)
         entry.projectedDisplayDelta(
             atMillis = timestamp,
@@ -80,7 +88,8 @@ fun buildGlucosePrediction(
                 PredictionModelProfile.CARB_ABSORPTION_MAX
             ),
             foodMacrosEnabled = settings.foodMacrosEnabled,
-            insulinPresetsById = insulinPresetsById
+            insulinPresetsById = insulinPresetsById,
+            activitySpans = activitySpans[index]
         ).toDouble()
     }.toFloat()
 
@@ -99,6 +108,39 @@ fun buildGlucosePrediction(
     )
 }
 
+/** A stretch of time in which an activity lowers glucose. */
+private data class ActivitySpan(val start: Long, val end: Long) {
+    fun elapsedAt(atMillis: Long): Long = atMillis.coerceIn(start, end) - start
+}
+
+private fun JournalEntry.importedWorkoutSpan(): ActivitySpan? {
+    val minutes = durationMinutes?.takeIf { it > 0 && healthConnectExerciseId != null } ?: return null
+    return ActivitySpan(timestamp, timestamp + minutes * 60_000L)
+}
+
+/**
+ * Health Connect holds the steps taken during a workout beside the workout itself. The workout
+ * stands for that time, so a step batch acts only outside [workouts]. An activity the user
+ * logged or edited always acts in full.
+ */
+private fun JournalEntry.activitySpans(workouts: List<ActivitySpan>): List<ActivitySpan> {
+    if (type != JournalEntryType.ACTIVITY) return emptyList()
+    val whole = ActivitySpan(timestamp, timestamp + (durationMinutes ?: 30).coerceIn(5, 240) * 60_000L)
+    if (!isRawHealthConnectStepBatch()) return listOf(whole)
+    // A batch of a minute or two acts for five: whether it was part of a workout goes by its own time.
+    val walkedUntil = timestamp + (durationMinutes ?: 30).coerceAtLeast(1) * 60_000L
+    return workouts.filter { it.start < walkedUntil && it.end > timestamp }
+        .fold(listOf(whole)) { spans, workout ->
+            val workoutEnd = if (workout.end >= walkedUntil) maxOf(workout.end, whole.end) else workout.end
+            spans.flatMap { span ->
+                listOf(
+                    ActivitySpan(span.start, minOf(span.end, workout.start)),
+                    ActivitySpan(maxOf(span.start, workoutEnd), span.end),
+                ).filter { it.end > it.start }
+            }
+        }
+}
+
 private fun JournalEntry.projectedDisplayDelta(
     atMillis: Long,
     baselineMillis: Long,
@@ -106,7 +148,8 @@ private fun JournalEntry.projectedDisplayDelta(
     carbRatioGramsPerUnit: Float,
     carbAbsorptionGramsPerHour: Float,
     foodMacrosEnabled: Boolean,
-    insulinPresetsById: Map<Long, JournalInsulinPreset>
+    insulinPresetsById: Map<Long, JournalInsulinPreset>,
+    activitySpans: List<ActivitySpan>
 ): Float {
     return when (type) {
         JournalEntryType.CARBS -> {
@@ -143,7 +186,6 @@ private fun JournalEntry.projectedDisplayDelta(
             -(units * sensitivityDisplay * (futureAction - baselineAction))
         }
         JournalEntryType.ACTIVITY -> {
-            val duration = (durationMinutes ?: 30).coerceIn(5, 240).toFloat()
             val intensityFactor = when (intensity) {
                 JournalIntensity.LIGHT -> 0.35f
                 JournalIntensity.MODERATE -> 0.65f
@@ -151,10 +193,8 @@ private fun JournalEntry.projectedDisplayDelta(
                 null -> 0.5f
             }
             val oneHourDrop = sensitivityDisplay * 0.22f * intensityFactor
-            -oneHourDrop * (duration / 60f) * (
-                linearProgress(timestamp, duration, atMillis) -
-                    linearProgress(timestamp, duration, baselineMillis)
-                )
+            val activeMillis = activitySpans.sumOf { it.elapsedAt(atMillis) - it.elapsedAt(baselineMillis) }
+            -oneHourDrop * (activeMillis / 3_600_000f)
         }
         JournalEntryType.FINGERSTICK,
         JournalEntryType.BLOOD_PRESSURE,
