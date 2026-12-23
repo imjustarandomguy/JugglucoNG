@@ -44,9 +44,9 @@ Other rules:
 - **Run unit tests only through `scripts/personal/test.sh`** (from a topic
   worktree: `bash /c/source/JugglucoNG/scripts/personal/test.sh`, which tests
   the worktree you are in; `mobile`/`wear` and `--tests <pattern>` narrow it).
-  About 70 tests always fail on this Windows machine (JDK 25 vs Robolectric,
-  Windows paths, CRLF, no Python/WSL, symlink rights); they are listed in
-  `scripts/personal/test-baseline.txt` and pass on Linux. The script hides them
+  About 275 tests fail on this Windows machine (Robolectric's SQLite, Windows
+  paths, CRLF, no Python/WSL, symlink rights); they are recognised by their
+  message or listed in `scripts/personal/test-baseline.txt`. The script hides them
   and prints only NEW failures (exit 0 = nothing new broke, 1 = new failures,
   2 = the build failed). Do not investigate, re-run on a base commit, or work
   around baseline failures; report the script's summary line.

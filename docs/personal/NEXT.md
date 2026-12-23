@@ -3,7 +3,64 @@
 Hand-off notes for the next session. Read [BUILD.md](BUILD.md) first for the
 setup and branch model. Paths are relative to `Common/src/`.
 
-## Where things stand (2026-11-14) — start here
+## Where things stand (2026-12-23) — start here
+
+**Synced on upstream** `main` a366b485e (1,040 commits since 1b414d36a; what each conflict
+became: BUILD.md "Last full sync"). `personal` rebuilt as `rebuild/2026-12-23` (worktree
+/c/source/ng-wt-sync); topic branches moved locally (old tips `backup/2026-12-23/*`).
+test.sh: 14,735 tests; the only NEW failure was
+`NightscoutJournalFollowerImporterTests`, which passes alone here and on `fix/nightscout`: in a
+full run it can get the database an earlier test class left open, and the importer turns that
+SQLite error (Windows only) into "0 imported". It is not in the baseline on purpose, since it
+guards our received-treatment code: when it is NEW, run it alone. Both release builds are
+1.3.3-Alpha, signed with the owner's key (APKs in ng-wt-sync,
+`Common/build/outputs/apk/{mobile,wear}/release`). **Not switched, not pushed, not installed**:
+the owner's go is still to come. Nothing of this sync has run on a device.
+
+The owner's decisions (2026-12-23):
+- **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
+  widget and watch charts.
+- **Sensor handover**: upstream's rule, the old sensor stays the main one for up to 12 h. Our
+  "wait for the new sensor's first reading" is dropped.
+- **Kept although upstream now does the rest**: alert volume and vibration on the watch, the
+  "Waiting for first reading" label, workout steps not counted twice.
+
+Set by hand after the install:
+1. The dots switch (the old "Readings shown as" is not carried over). One-minute readings may
+   form a band: the size slider helps.
+2. Re-arm margins of 3.0 or less that had been changed: upstream's #1214 ignores saved values
+   that small and returns to its defaults.
+
+Device test after install (phone and watch from the same build):
+1. Persistent low keeps its settings (alert id 15), on both devices; "Signal restored" keeps
+   its own.
+2. Watch: the G7 already paired there keeps reading, with no new pairing; "Read on the watch"
+   off and on; the phone's switch follows.
+3. "Watch when connected": the watch rings, the phone stays quiet; with the watch out of reach
+   the phone rings. An alert turned down on the phone is as quiet on the watch.
+4. Alert settings changed on the phone, the range sliders included, reach the watch (the sync
+   is upstream's now, `WearAlertConfigSync`).
+5. The floating pill's details card: "+ Insulin" / "+ Food" open the entry; a basal reminder
+   rings.
+6. Health Connect: a gap filled after an outage arrives once. Readings the old app missed stay
+   missing; a Libre 3 or Ottai cursor rewind could send again what the fork exported earlier.
+7. Nightscout: an edit of a received treatment goes back to the server and is not undone by the
+   next download.
+8. Next sensor change: the old sensor stays the main one (up to 12 h), then the new one.
+
+Open:
+- **Decision asked of the owner:** with "Phone only", the watch never rings, even when it cannot
+  reach the phone. Recommended: let it ring then.
+- `perf/wear-sync-coalesce` (2026-12-11, neither here nor upstream): its parts "no legacy
+  `/wake`" and "skip an unchanged calibration" are worth adding to `feat/dexcom-g7-watch`; the
+  third conflicts with both devices reading the G7.
+- "Watch when connected": if the watch dies, an alarm can wait up to 11 min for its report to
+  go stale. "Screen only" on the watch with that mode is silent everywhere.
+- The slot-3 rule ("Dexcom: the watch's G7 paired before slots were selectable keeps slot 3") is only needed while a G7 paired before October is in use.
+- The new strings in Spanish, Slovak, Brazilian Portuguese and some Hungarian were not read by a
+  native speaker. `HistoryMigrationTest` (Room v33) cannot run on Windows.
+
+## Where things stood (2026-11-14)
 
 **Synced on upstream** `main` f5b29d636 (506 commits since 10-30; what each conflict became:
 BUILD.md "Last full sync"). `personal` rebuilt as `rebuild/2026-11-14` (worktree

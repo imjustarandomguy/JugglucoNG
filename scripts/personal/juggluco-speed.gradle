@@ -7,7 +7,9 @@
 //    current time changed BuildConfig on every new configuration (new --tests filter,
 //    -P value or worktree), which recompiled everything and kept the build cache from
 //    ever hitting. Targeted test run 56 s -> ~12 s. The label comes out in UTC.
-// 2. Kotlin -Xbackend-threads=0: cold compile about 21 % faster.
+// 2. Kotlin -Xbackend-threads=0: cold compile about 21 % faster. Never for a release build:
+//    the setting is experimental and crashed the compiler twice on 2026-12-23 (an
+//    ArrayIndexOutOfBoundsException; Gradle then compiled again without its daemon).
 // 3. ASM 9.9 for the unit tests: Robolectric 4.14's own cannot read JDK 25 classes, so about
 //    1,660 tests could not start here (2026-12-23).
 // 4. The watch face step (upstream #1240) through Git's bash; without it no wear build or
@@ -28,7 +30,7 @@ allprojects { p ->
         }
     }
     p.tasks.configureEach { t ->
-        if (t.class.name.contains('KotlinCompile') && t.hasProperty('compilerOptions'))
+        if (t.class.name.contains('KotlinCompile') && t.hasProperty('compilerOptions') && !t.name.contains('Release'))
             t.compilerOptions.freeCompilerArgs.add('-Xbackend-threads=0')
     }
 }

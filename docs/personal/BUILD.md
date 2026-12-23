@@ -28,24 +28,24 @@ Current personal branches (keep this list up to date):
 | `fix/nightscout` | All Nightscout fixes on one branch: no silent switch to API v3 on a 404; treatment backoff on the boot clock, reset by a network change or "Send now"; own v1 treatments not received back as duplicates after a switch to v3; optional "Upload only on Wi-Fi" (default network's transport, no location); deleting a treatment in the journal deletes it on Nightscout when "Send amounts" is on (offline failures never drop it, works under v1 and v3); a refused receive no longer holds back sends; switching Follow off ends the follower's sensor record (no leftover card); 2026-10-11: with "Receive treatments" on, opening the app reads treatments back, and a reading does when the last read is 15 min old (it was only on leaving the app, a journal change or a network change); an app open inside the 5-min floor does a light read of the newest 20 (30 s floor). 2026-10-12: the reading-triggered read is a light read (newest 20), due with 30 s slack so it lands on the third reading; full reads stay main's (5-min floor) plus an app open past that floor. 2026-10-22: on upstream's #555 follower, the stop is set and the first history import runs under its publish gate. 2026-10-29: upstream's #736 (drop a refused token, retry once) is folded into our split treatment read (`fetchTreatmentsRead` with `tokenAuth`, `count`, `retryRejectedToken`). 2026-11-14: on #919 (live uploads, follower retirement on every save): the "new URL stops the old follower" commit and `endInactiveFollowerRecords` dropped (upstream retires followers, and keeps Clone-owned ones); the reset on Resend is upstream's; Wi-Fi gate and reading-triggered light read refitted to #919's `Pass`/`aside` loop; Clear history (#877) deletes received treatments on Nightscout too, with "Send amounts" on (owner). | Not submitted |
 | `fix/nightscout-token-log` | From `main`, 2026-10-12. With logging on, the token exchange logged its whole answer (the Nightscout JWT, which carries the access token) to trace.log; now code and length only. | Not submitted (upstream privacy fix) |
 | `fix/restart-after-update` | From `main`, 2026-10-22. `NumAlarm` also receives `MY_PACKAGE_REPLACED` and starts the service as after a reboot (an update ended it; on the watch, updated over adb, the process came back but not the service, and Android froze the app until it was opened). Test: `ServiceRestartManifestTests`. | Not submitted |
-| `fix/health-connect` | Activity import re-runs on app foreground (at most every 15 min) and after the permission grant, reads every page, no step/exercise double count; backfilled and gap-filled readings reach Health Connect (cursor rewind); each feature asks only for its own permission, never on every reading; stable `clientRecordId` so re-sends replace instead of duplicating. 2026-10-29: the switch is on upstream's "Apps on this phone" screen (#698), so our `glucoseSwitchedOn` is called from `PhoneAppsSettings.setHealthConnectEnabled`. Not yet device-tested. | Not submitted |
+| `fix/health-connect` | Trimmed 2026-12-23 to what upstream's Health Connect rework leaves out: readings that arrive late (backfill, gap fill) are sent, each once. | Not submitted |
+| `fix/health-connect-workout-steps` | From `main`, 2026-12-23 (split from `fix/health-connect`, owner keeps it). Steps taken inside an imported workout no longer lower the forecast a second time; worked out from the journal at each forecast, nothing is left out of the import. | Not submitted |
 | `feat/persistent-low-alarm` | "Persistent low" alert: rings when readings stay below a threshold for a duration, rides out compression dips (resets only above threshold + margin, held by Very low), optional "hold while rising". The episode start is taken from the stored readings (same start on phone and watch, after a restart or a settings change). Compares the reading as displayed (2026-10-11: a reading shown 3.9 is not below 3.9; recovery at threshold + margin as shown). 2026-10-29: found by the settings search (#698) under Low alerts; the stored readings go through #689's causal filter like the live value when it is on (the same commit is on `feat/alarm-routing`, which shares that code). 2026-11-14: alert id 15 (upstream #853 took 14 for Signal restored); the alarm test holds it slightly downward (#878); a personal-only commit moved the saved settings from 14 to 15. | Not submitted |
-| `fix/wear-alarm-settings-sync` | The watch takes every alert's settings and the shared alert settings from the phone (`c:`/`g:` lines on WearToggleSync), so watch alarms match the phone's. | Not submitted |
-| `feat/alarm-routing` | On top of `fix/wear-alarm-settings-sync`. "Where alarms ring" (both / watch when connected / phone only), "On the watch" alarm style, shared snooze/dismiss/quiet window (`/sync2/silence`), test button follows the routing, watch alarm screen via a full-screen notification, Persistent high counted between readings and started from the stored readings. 2026-10-12: the charging status byte uses the layout shared with feat/dexcom-g7-watch. 2026-10-22: upstream's #631 (`WearAlertSync`, acknowledgement sync) runs beside `/sync2/silence`: `SnoozeManager` carries both `recordCancellation` and `fromPeer`, and upstream's remote path (`AlertActions.applyState`) passes `fromPeer` so a remote acknowledgement is not echoed on `/sync2/silence`; `lossalarm` returns upstream's boolean (held or answered on the watch = said). 2026-10-29: owner keeps both syncs; Persistent high's stored readings go through #689's causal filter. Upstream's #696 (alarm notification when the alarm window never shows) does nothing on the watch, where our full-screen notification does that job; its test harness (`AlarmWindowFallbackTests`) needs our `cancelAlarmScreenNotification` stub. | Not submitted |
+| `fix/wear-alarm-settings-sync` | What upstream's own alert settings sync (`WearAlertConfigSync`, 2026-12) leaves out: each alert's volume and vibration pattern reach the watch (the owner's choice; the ringtone and flash stay per device), and the thresholds the very low / very high range sliders set are sent when they change. | Not submitted |
+| `feat/alarm-routing` | From `main` since 2026-12-23 (was on top of `fix/wear-alarm-settings-sync`; upstream now syncs the alert settings itself). "Where alarms ring" (both / watch when connected / phone only), "On the watch" alarm style, shared snooze/dismiss/quiet window (`/sync2/silence`), test button follows the routing, watch alarm screen via a full-screen notification, Persistent high counted between readings and started from the stored readings. 2026-10-12: the charging status byte uses the layout shared with feat/dexcom-g7-watch. 2026-10-22: upstream's #631 (`WearAlertSync`, acknowledgement sync) runs beside `/sync2/silence`: `SnoozeManager` carries both `recordCancellation` and `fromPeer`, and upstream's remote path (`AlertActions.applyState`) passes `fromPeer` so a remote acknowledgement is not echoed on `/sync2/silence`; `lossalarm` returns upstream's boolean (held or answered on the watch = said). 2026-10-29: owner keeps both syncs; Persistent high's stored readings go through #689's causal filter. Upstream's #696 (alarm notification when the alarm window never shows) does nothing on the watch, where our full-screen notification does that job; its test harness (`AlarmWindowFallbackTests`) needs our `cancelAlarmScreenNotification` stub. | Not submitted |
 | `feat/alarm-history` | 30-day alarm history and an active-snooze card on the alarm settings page, the watch's entries included (`/sync2/alarmhistory`). | Not submitted |
 | `feat/quick-treatment-entry` | Slimmed 2026-11-21 (old full tip tagged `backup/2026-11-21/feat/quick-treatment-entry`). Keeps only: basal reminders on long-acting insulin presets ("Tresiba due at 21:00", last dose named, one-tap Log default dose, snooze, exact-alarm/notification warnings; Room v33 schema kept unchanged for compatibility with the phone's existing v33 DB), and the `+ Insulin` / `+ Food` quick log buttons on the ongoing glucose notification and floating glucose details card (switch "Quick log buttons" in Notification settings, opening upstream's `JournalEntrySheet` in a translucent `JournalQuickEntryActivity`, gated by Restricted mode). Dropped: dashboard/History/Journal `+` tap overrides, recent chips, last-dose/last-food sheet line, dose-step UI, Quick Settings tiles, launcher shortcuts, and save undo snackbars. | Not submitted |
-| `feat/readings-as-dots` | Display → "Readings shown as" line / dots / line and dots, for the app's charts, the notification/AOD/widget/pill card chart and the watch chart + chart complication (mirrored to the watch through `SettingsRegistry`). | Not submitted |
+| `feat/readings-as-dots` | Trimmed 2026-12-23 (owner). Upstream has the dots switch and size for the dashboard; this applies the same two settings to the notification/AOD/widget chart, the watch chart and the chart complications (mirrored to the watch through `SettingsRegistry`). The old "Readings shown as" setting is gone and not carried over. | Not submitted |
 | `fix/wear-remove-native-sensor` | From `main`, 2026-10-11. A sensor removed on the phone or forgotten on the watch ends its native record on the watch (every spelling of its name), so it leaves the list and no driver is built for it again (a removed G7 was paired anew from scratch). Readings stay. 2026-10-11: a removal frees only the callbacks of the records it ends (on the watch a Forget of the old G7 had also freed, and unpaired, the new G7's driver). | Not submitted |
 | `fix/sensor-expiry-expected-end` | From `main`, 2026-10-11. The sensor-expiry alarm counts down to the expected end for native sensors (G7/ONE+/Stelo and Libre 2: +12 h; Libre 3/Accu-Chek/Air unchanged); Sibionics and managed drivers keep the official end. | Not submitted |
 | `fix/glucose-display-conversion` | From `main`, 2026-10-11. One mg/dL → mmol/L conversion for every shown reading (phone rows × 0.0555, watch rows ÷ 18.0182 and the live value ÷ 18 gave 0.1 differences on ~12 % of readings); a second, droppable commit does the same for the managed drivers' live values. Alarms compare the reading as displayed (`ShownGlucose`, owner 2026-10-11: Low 3.9 rings at 3.8 and below, High 10.0 at 10.1 and above; Persistent high and custom alerts too). | Not submitted |
 | `fix/trend-arrow-shared` | From `main`, 2026-10-11. The legacy floating glucose and canvas arrows use the shared trend angle (flat band, 45° at 1, vertical at 2 mg/dL/min, double above) and the dashboard's rate. | Not submitted |
-| `fix/floating-island-centre` | From `main`, 2026-10-11. The island pill centres on the camera cutout (from the display's cutout), whatever the rotation, font or digits; the offset slider becomes a signed nudge (−20..20 dp, default 0, new key); the label gap uses the cutout's extent along the edge. 2026-10-29: the nudge slider is in upstream's island card (#704). With `feat/floating-glucose` only the service's imports conflict (keep both). | Not submitted |
 | `fix/connect-pending-latch` | From `main`, 2026-10-11. A connect request due sooner replaces a pending later one (a pending warmup retry dropped every other connect until Reconnect). All drivers; with #595 Dexcom no longer uses the latch. | Not submitted |
-| `fix/sensor-warmup-status` | From `main`, 2026-10-11. A G7's sensor line keeps "Sensor ready in N minutes" for the whole warmup once the sensor was reached, then "Waiting for first reading" (new string) for up to 15 min (uk wording fixed 2026-10-12). | Not submitted |
+| `fix/sensor-warmup-status` | Trimmed 2026-12-23 to the label (owner keeps it): after a G7's warmup its line says "Waiting for first reading" for up to 15 min; the countdown itself is upstream's now. | Not submitted |
 | `fix/dexcom-warmup-signal-loss` | From `main` (on #595's PR head until 2026-10-12), 2026-10-11. A G7 still warming up is reconnected without being marked "Loss of signal" while another sensor reads. | Not submitted (follows #595) |
-| `fix/sensor-handover-first-reading` | From `main`, 2026-10-11. Automatic sensor handover waits for the new sensor's first reading while the old one still reads. | Not submitted |
 | `fix/dexcom-fresh-pairing-keys` | From `main`, 2026-10-31. Every G7 pairing run (EC-JPAKE) starts with new key pairs (`Natives.dexNewKeys`, `KeyPair::renew`); they were made once per sensor stream, and on the 10-31 sensor change the new G7 refused the first run (`0A 03 01` after round 2) and the next 48 with the same pairs, until the sensor was added again. Test: `DexcomPairingKeysTests`. | Not submitted (upstream bug) |
-| `fix/wear-sensor-display-names` | From `main`, 2026-11-23. Unifies Wear OS sensor display names with the phone across all native, managed, and cloud sensors via shared `SensorDisplayName`, `WearPrefsSync` mirroring (`sensor_display_names`), `DexGattCallback.mygetDeviceName()`, watch face label fitting, and TalkBack labels. Supersedes `bca31f44a` (`loadSensorListLabel` / `SensorListLabelTests`). | Ready for PR |
+
+Dropped on 2026-12-23: `fix/floating-island-centre` and `fix/wear-sensor-display-names` (merged upstream), and `fix/sensor-handover-first-reading` (owner: upstream's rule, the old sensor stays the main one for up to 12 h; tip kept as `dropped/fix-sensor-handover-first-reading`).
 
 Dropped from `personal` on 2026-11-21 (owner, to slim the fork; `personal` rebuilt from `main` without them; tips kept as local tags): `feat/current-reading-hub` (`dropped/feat-current-reading-hub`), `feat/wear-current-reading` (`dropped/feat-wear-current-reading`), `feat/phone-current-reading` (`dropped/feat-phone-current-reading`), and `feat/floating-current-reading` (`dropped/feat-floating-current-reading`), along with their personal glue commits (`de707b075`, `449430c2c`, and the `Notify.java` hunk of `9ddf28bf4`). `feat/quick-treatment-entry` was slimmed the same day to basal reminders + floating/notification `+ Insulin` / `+ Food` buttons (full tip tagged `backup/2026-11-21/feat/quick-treatment-entry`). Dropped from `personal` on 2026-10-06 (branches deleted; their commits stay in `personal`'s history and can be brought back): `feat/xdrip-interapp-broadcast` (tip `933de71bc`, removed by `d95fd5f99`; the owner no longer uses xDrip+), `feat/wear-colored-complication` (tip `f4793672b`, reverted; maybe later), `feat/floating-hide-glucose-notification` (tip `41fd10b67`, removed by `7360a3b62`). Dropped 2026-10-08: `feat/samsung-now-bar` (Now Bar live notification and gauge; tip `c91fb9694`, kept as the local tag `dropped/feat-samsung-now-bar`, removed by `eb8ea6efc`). Dropped 2026-10-11 (owner, to stay close to upstream; `personal` rebuilt from `main` without them; tips kept as local tags): `fix/dashboard-chart-bounds` (tag `dropped/fix-dashboard-chart-bounds`; caused NEXT items 9 and 10) and `feat/alarm-settings-save` (tag `dropped/feat-alarm-settings-save`; with it went the personal glue commits `496268905`, `88008d003`). Dropped 2026-10-29 (owner, at the sync on upstream db1b9b4ac; tips kept as local tags): `feat/widget-rework` and `feat/widget-current-reading` (widgets not used; tags `dropped/feat-widget-rework` and `dropped/feat-widget-current-reading`, both already rebased on db1b9b4ac, with the `notifColor` fix #698 needed) and `fix/nightscout-jwt-renew` (superseded by upstream #736, which drops a refused token and retries once; tag `dropped/fix-nightscout-jwt-renew`, not rebased).
 
@@ -69,13 +69,10 @@ request to `ctqvva/JugglucoNG`:
 
 Dependencies: `feat/dexcom-g7-watch` needs `fix/dexcom-g7-link` (both on `main`, which has
 upstream #595 since 2026-10-12);
-`feat/alarm-routing` needs `fix/wear-alarm-settings-sync`; the four
-`feat/*-current-reading` branches are their parent + a `--no-ff` merge of
-`feat/current-reading-hub` + their own commits. Real
-conflicts between branches (2026-10-11): `feat/dexcom-g7-watch` × `feat/alarm-routing`
+`feat/wear-read-toggle` needs `feat/dexcom-g7-watch`. Everything else stands on `main` alone. Real
+conflicts between branches (2026-10-11; the 2026-12-23 list is in "Last full sync"): `feat/dexcom-g7-watch` × `feat/alarm-routing`
 (`SensorOwnershipRuntime.kt`, both extend the ownership report), `fix/wear-app` ×
-`feat/glucose-display` (`TrailingThrottle.kt`), `feat/floating-glucose` ×
-`fix/floating-island-centre` (2026-10-29: only the service's imports; keep both),
+`feat/glucose-display` (`TrailingThrottle.kt`),
 `feat/alarm-routing` × `feat/alarm-history` (2026-10-29: the test stubs in
 `AlertRetryAcknowledgementTests.kt`; keep both). In `SensorOwnershipRuntime.kt`
 `feat/alarm-routing` (watch charger state) and `feat/dexcom-g7-watch` (startup "answer
@@ -226,10 +223,19 @@ From the repo root, in Git Bash:
 ```bash
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 ./gradlew :Common:assembleMobileRelease -PjugglucoAbi=arm64-v8a
-./gradlew :Common:assembleWearRelease
-./gradlew :Common:testMobileDebugUnitTest :Common:testWearDebugUnitTest
+./gradlew --init-script scripts/personal/juggluco-speed.gradle :Common:assembleWearRelease -PjugglucoAbi=armeabi-v7a
+scripts/personal/test.sh
 ```
 
+- **The watch build needs the init script on Windows** (2026-12-23): upstream's watch face step
+  runs `bash`, which here is System32's (WSL, not installed). The script runs it through Git's.
+- **A NEW test failure in a full run**: run its class alone first (`test.sh mobile --tests
+  '*Name'`). Test classes share one database per process, and Robolectric's SQLite on Windows
+  loses track of it in some orders. `JAVA_TOOL_OPTIONS=-Drobolectric.logging=stdout` puts the
+  app's own log, swallowed exceptions included, in the `TEST-*.xml` files (2026-12-23).
+- **`libjuice` in a second worktree is a plain copy**, and a stale one builds without a word: on
+  2026-12-23 ng-wt-sync still had September's, without upstream's November overflow fixes.
+  `sync-upstream.sh check` now refreshes it from the main checkout's submodule first.
 - `-PjugglucoAbi=arm64-v8a` builds one native ABI, which is much faster. Use it
   for the phone. The owner's Pixel Watch 3 reports `armeabi-v7a,armeabi` only
   (32-bit userspace), so `-PjugglucoAbi=armeabi-v7a` is enough for the watch.
@@ -333,9 +339,7 @@ for b in personal main $(git branch --format='%(refname:short)' | grep -E '^(fix
 git fetch upstream
 git branch -f main upstream/main && git push origin main  # main is not checked out
 # 1. Rebase each topic onto main; stacked ones with --onto <parent> <old parent tip>
-#    (dexcom-g7-watch on dexcom-g7-link, alarm-routing on wear-alarm-settings-sync); the
-#    *-current-reading ones are recreated (parent, --no-ff merge of the rebased hub, their
-#    own commits). Work in a separate worktree, onto new refs (sync/<branch>) so the
+#    (dexcom-g7-watch on dexcom-g7-link, wear-read-toggle on dexcom-g7-watch). Work in a separate worktree, onto new refs (sync/<branch>) so the
 #    branches only move once all are done.
 # 2. Rebuild personal on a temporary branch from main: git merge --no-ff each
 #    branch in the table order; resolve with $OLD's version of each conflicted file
@@ -375,7 +379,32 @@ git push --force-with-lease=personal:$OLD origin personal
   themselves. After each rebase/merge, check every `values*/strings.xml` for a
   duplicated `name=` (a union of two edits of one string keeps both). (`name="settings"`
   shows twice in three locales: one is upstream's commented-out line.)
-- Last full sync: **2026-11-14 (main f5b29d636, 506 upstream commits: #868 automatic sensor
+- Last full sync: **2026-12-23 (main a366b485e, 1,040 upstream commits since 1b414d36a: the
+  watch alert settings sync, the dashboard's dots switch, the language page, the Health Connect
+  rework and its own settings page (#1205, #1235), sensor display names, the island centring,
+  the watch face (#1240, #1246), Wear OS setup guide (#1229), Nightscout upload selection,
+  Sibionics GS1 Pro, ...)**. Old tips in `backup/2026-12-23/<branch>`;
+  `backup/2026-12-23-prepull/*` are this machine's tips before it took over the fork as pushed
+  from the other machine. Four agents rebased the branches in their own worktrees, by area
+  (display, sensors, watch and alarms, journal); the owner decided dots, handover and the extras
+  to keep (table above).
+  - Hand merges in the rebuild: `SensorOwnershipRuntime.kt` (`feat/alarm-routing` on
+    `feat/dexcom-g7-watch`: one status byte, and the old hub's test for it, which only the merge
+    holds), `AlertRetryAcknowledgementTests.kt` (keep both stubs), `AlertRuntimeManager.kt`
+    (`fix/glucose-display-conversion`: keep `PersistentHighPolicy`, which already compares as
+    shown), `test-dexcom-connect.py` (both method lists), `MobileVariantBootstrap.java` (both),
+    `JournalRepository.kt` (quick entry's transaction with nightscout's received copy;
+    `afterEntryWritten` now takes the incoming source).
+  - Replays: the Persistent low move (14 to 15) sits in `AlertRepository.prefs`' getter, since
+    upstream opens the store at each use; `Quick:` lost its four Spanish strings (now with their
+    branches); the UiRefreshBus stub moved to `fix/wear-app`, where the harness needs it.
+  - `verify` listed about 130 CHECK files. What settled them is a line check: every line a branch
+    adds must be in the rebuild, every line it removes gone, and every line that only a merge or a
+    personal commit held accounted for. It found nothing lost beyond the hand merges above.
+  - The Python harnesses must run on each branch AND on the rebuild (`python -I`, JBR's `bin` on
+    PATH, `PYTHONUTF8=1`): three branches had broken one unnoticed. 16 of the 29 cannot run
+    here, on plain upstream either (Linux-only headers and libraries, `kotlinc`).
+- Full sync of **2026-11-14 (main f5b29d636, 506 upstream commits: #868 automatic sensor
   switching and #870 the watch takes a G7 over (one reader at a time), #830/#826/#780 Dexcom
   5-minute slots and backfill into Room, #853 Signal restored (alert id 14), #917 DND without
   the override silences the watch too, #878 alarm screen trace, #919 Nightscout live uploads

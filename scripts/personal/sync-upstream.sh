@@ -255,9 +255,14 @@ verify() {
 check() {
   local log; log=$(git -C "$WT" rev-parse --path-format=absolute --git-path sync-check); mkdir -p "$log"
   export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+  # The watch build needs it on Windows (the watch face step), see the script.
+  local speed=(--init-script "$repo/scripts/personal/juggluco-speed.gradle")
+  # $WT's libjuice is a plain copy, not a checkout: a stale one builds without a word.
+  local lj=Common/src/main/cpp/libjuice want; want=$(git -C "$WT" rev-parse "HEAD:$lj")
+  git -C "$repo/$lj" archive "$want" | tar -x -C "$WT/$lj" || { echo "libjuice $want is not in $repo/$lj: git submodule update --init there first"; exit 1; }
   (cd "$WT" && bash "$repo/scripts/personal/test.sh" > "$log/test.log" 2>&1); echo "test.sh exit $?: $(grep -E '^tests:' "$log/test.log")"
-  (cd "$WT" && ./gradlew :Common:assembleMobileRelease -PjugglucoAbi=arm64-v8a > "$log/phone.log" 2>&1); echo "phone release exit $?"
-  (cd "$WT" && ./gradlew :Common:assembleWearRelease -PjugglucoAbi=armeabi-v7a > "$log/wear.log" 2>&1); echo "wear release exit $?"
+  (cd "$WT" && ./gradlew "${speed[@]}" :Common:assembleMobileRelease -PjugglucoAbi=arm64-v8a > "$log/phone.log" 2>&1); echo "phone release exit $?"
+  (cd "$WT" && ./gradlew "${speed[@]}" :Common:assembleWearRelease -PjugglucoAbi=armeabi-v7a > "$log/wear.log" 2>&1); echo "wear release exit $?"
   local as; as=$(ls -d "$LOCALAPPDATA"/Android/Sdk/build-tools/*/ | sort -V | tail -1)
   for a in "$WT"/Common/build/outputs/apk/{mobile,wear}/release/*.apk; do
     echo "$(basename "$a"): $(PATH="$JAVA_HOME/bin:$PATH" "$as/apksigner.bat" verify --print-certs "$a" 2>/dev/null | grep -m1 'SHA-256' | sed 's/.*: //')"

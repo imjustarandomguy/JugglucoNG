@@ -74,7 +74,8 @@ if [ $run -eq 1 ]; then
     status=$?
 fi
 
-# One awk pass over every result file: "variant class#test<TAB>message".
+# One awk pass over every result file: "variant class#test<TAB>message", the message followed
+# by the exceptions that caused it (a wrapped one names only its wrapper).
 failures="$(mktemp)"; counts="$(mktemp)"; entries="$(mktemp)"
 trap 'rm -f "$failures" "$counts" "$entries"' EXIT
 files=()
@@ -94,13 +95,18 @@ awk -v counts="$counts" '
         match($0, /name="[^"]*"/); n = substr($0, RSTART + 6, RLENGTH - 7)
         match($0, /classname="[^"]*"/); c = substr($0, RSTART + 11, RLENGTH - 12)
     }
+    function out() { if (id != "") print id "\t" m; id = "" }
     /<(failure|error) / {
+        out()
         m = ""
         if (match($0, /message="[^"]*/)) m = substr($0, RSTART + 9, RLENGTH - 9)
         gsub(/\t/, " ", m); gsub(/&#10;/, " ", m); gsub(/&quot;/, "\"", m); gsub(/&lt;/, "<", m); gsub(/&gt;/, ">", m); gsub(/&amp;/, "\\&", m)
-        print v " " c "#" n "\t" m
+        id = v " " c "#" n
+        next
     }
-    END { print total > counts }
+    id != "" && /^Caused by: / { x = $0; gsub(/\t|\r/, " ", x); m = m " | " substr(x, 1, 300) }
+    /<\/(failure|error)>|<\/testcase>/ { out() }
+    END { out(); print total > counts }
 ' "${files[@]}" | sort -u >"$failures"
 total=$(cat "$counts")
 
