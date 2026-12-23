@@ -2,11 +2,12 @@ package tk.glucodata.alerts
 
 /**
  * One sensor as the handover evaluation sees it. [endMs] is the official end
- * (start + wear duration, the same source the expiry alarm uses); 0 means
- * unknown. [graceEndMs] is the end of the grace period the sensor keeps
- * reading through after [endMs] (Dexcom, Libre 2: 12 h), 0 when it has none.
- * [hasRecentReading] is evaluated lazily because it needs a history lookup -
- * the decision only asks for it when the answer matters.
+ * (start + wear duration; the expiry alarm may count down to a later expected
+ * end, see [sensorExpiryAlarmEndMs]); 0 means unknown. [graceEndMs] is the end
+ * of the grace period the sensor keeps reading through after [endMs] (Dexcom,
+ * Libre 2: 12 h), 0 when it has none. [hasRecentReading] is evaluated lazily
+ * because it needs a history lookup - the decision only asks for it when the
+ * answer matters.
  */
 internal data class HandoverSensor(
     val serial: String,
