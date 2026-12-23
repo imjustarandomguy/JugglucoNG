@@ -541,10 +541,15 @@ internal fun DashboardCombinedHeader(
             tk.glucodata.SensorVisuals.primaryValueColor(glucoseContentColor.toArgb(), sensorName, selectedSensorIds)
         ) else glucoseContentColor
     }
-    // Explicit range coloring takes priority over the default sensor tint.
+    // Optional coloring of the value itself in the color set for its range. It takes
+    // priority over the default sensor tint.
     val heroValueColor = if (valueRangeColorsEnabled && isFreshData) {
         val fallbackArgb = glucoseContentColor.toArgb()
-        remember(dvs?.primaryValue, isDark, isMmol, targetLow, targetHigh, veryLowThreshold, veryHighThreshold, fallbackArgb) {
+        remember(
+            dvs?.primaryValue, isDark, isMmol, targetLow, targetHigh, veryLowThreshold, veryHighThreshold, fallbackArgb,
+            // The band colors are user-editable; recolor when they change, not at the next reading.
+            GlucosePaletteState.revision
+        ) {
             Color(
                 GlucoseRangeColors.trafficColorForValue(
                     dvs?.primaryValue ?: Float.NaN,

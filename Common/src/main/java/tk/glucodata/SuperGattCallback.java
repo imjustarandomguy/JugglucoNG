@@ -255,6 +255,9 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
         // marks the old event as history for the UI; without clearing the literal the
         // diagnostic screen keeps reporting a loss that ended days ago.
         clearLossOfSignalState();
+        // scanStarter sets this whenever no GATT is open; an accepted reading means the sensor was found.
+        final String linkStatus = constatstatusstr;
+        if (SEARCHING_STATUS.equals(linkStatus)) CONNECTION_STATUS.compareAndSet(this, linkStatus, "");
         // A reading imported over Clone is published through this same callback,
         // so accepting one is not proof this device read the sensor. Only a GATT
         // this process actually connected is, and without that check a mirrored
@@ -515,6 +518,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
     long[] constatchange = { 0L, 0L };
     @Keep // Accessed by CONNECTION_STATUS.
     public volatile String constatstatusstr = "";
+    static final String SEARCHING_STATUS = "Searching for sensors";
     private static final String SIGNAL_LOSS_STATUS = "Loss of signal";
     private static final AtomicReferenceFieldUpdater<SuperGattCallback, String> CONNECTION_STATUS =
             AtomicReferenceFieldUpdater.newUpdater(SuperGattCallback.class, String.class, "constatstatusstr");

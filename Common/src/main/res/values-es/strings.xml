@@ -4121,4 +4121,6 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="floating_accessibility_service_desc">Permite tocar la glucosa flotante sobre la barra de estado. No lee la pantalla.</string>
     <string name="floating_restricted_settings_hint">Si Android muestra «Ajuste restringido»: en Información de la aplicación, toca ⋮ → Permitir ajustes restringidos y después activa el servicio.</string>
     <string name="floating_open_app_info">Información de la aplicación</string>
+    <string name="status_bar_icon_colored_title">Icono de la barra de estado en color</string>
+    <string name="status_bar_icon_colored_desc">Dibuja el valor de la barra de estado en el color de su rango</string>
 </resources>
