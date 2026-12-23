@@ -22,6 +22,9 @@ The owner's decisions (2026-12-23):
   widget and watch charts.
 - **Sensor handover**: upstream's rule, the old sensor stays the main one for up to 12 h. Our
   "wait for the new sensor's first reading" is dropped.
+- **Where alarms ring**: as upstream, no extra rule. Upstream has no such setting: phone and
+  watch always both ring, which is our default "Both". "Phone only" stays strict: the watch does
+  not ring, even when it cannot reach the phone.
 - **Kept although upstream now does the rest**: alert volume and vibration on the watch, the
   "Waiting for first reading" label, workout steps not counted twice.
 
@@ -49,11 +52,12 @@ Device test after install (phone and watch from the same build):
 8. Next sensor change: the old sensor stays the main one (up to 12 h), then the new one.
 
 Open:
-- **Decision asked of the owner:** with "Phone only", the watch never rings, even when it cannot
-  reach the phone. Recommended: let it ring then.
-- `perf/wear-sync-coalesce` (2026-12-11, neither here nor upstream): its parts "no legacy
-  `/wake`" and "skip an unchanged calibration" are worth adding to `feat/dexcom-g7-watch`; the
-  third conflicts with both devices reading the G7.
+- `perf/wear-sync-coalesce` (2026-12-11, only on origin, neither here nor upstream). Only its
+  part "no legacy `/wake` after a G7 reading" (one line in `DexGattCallback`) still brings
+  something: about a third of the watch messages (BATTERY.md run 5), but NG is only 5 to 8 % of
+  the watch's drain, so expect little. "Skip an unchanged calibration" is mostly covered: while
+  both read the G7, the phone's push, calibration included, is left out when the watch read it
+  itself. The third part conflicts with both devices reading the G7.
 - "Watch when connected": if the watch dies, an alarm can wait up to 11 min for its report to
   go stale. "Screen only" on the watch with that mode is silent everywhere.
 - The slot-3 rule ("Dexcom: the watch's G7 paired before slots were selectable keeps slot 3") is only needed while a G7 paired before October is in use.
