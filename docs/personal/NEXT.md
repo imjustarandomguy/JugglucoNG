@@ -8,7 +8,7 @@ setup and branch model. Paths are relative to `Common/src/`.
 **Synced on upstream** `main` 873a85289, in two steps the same day: the full sync on a366b485e
 (1,040 commits since 1b414d36a, `rebuild/2026-12-23`; what each conflict became: BUILD.md "Last
 full sync"), then a quick sync for the four commits upstream pushed while it ran,
-`quick/2026-12-23b` (worktree /c/source/ng-wt-sync), which is what to switch to. The topic
+`quick/2026-12-23b` (worktree /c/source/ng-wt-sync), which `personal` is now. The topic
 branches sit on a366b485e (old tips `backup/2026-12-23/*`), only `perf/dexcom-no-wear-wake` on
 873a85289. The four: the bundled watch face shows every selected sensor (#1247), journal entries
 on the watch charts and quick carbs (#1248), Clone past 14.5 days on 28-day sensors (#1249), and
@@ -19,8 +19,8 @@ full run it can get the database an earlier test class left open, and the import
 SQLite error (Windows only) into "0 imported". It is not in the baseline on purpose, since it
 guards our received-treatment code: when it is NEW, run it alone. Both release builds are
 1.3.4-Alpha, signed with the owner's key (APKs in ng-wt-sync,
-`Common/build/outputs/apk/{mobile,wear}/release`). **Not switched, not pushed, not installed**:
-the owner's go is still to come. Nothing of this sync has run on a device.
+`Common/build/outputs/apk/{mobile,wear}/release`). **Switched and pushed
+2026-12-23 on the owner's go; not installed yet.** Nothing of this sync has run on a device.
 
 The owner's decisions (2026-12-23):
 - **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
