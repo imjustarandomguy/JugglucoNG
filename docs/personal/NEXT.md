@@ -23,7 +23,7 @@ guards our received-treatment code: when it is NEW, run it alone. Both release b
 21:51**, over 1.3.3-Alpha: data and permissions kept, no crash, readings on both (the owner
 confirmed the watch). To check readings over adb, use the `/sync2/chunk` lines of `dumpsys
 activity service WearableService`, not the watch's ongoing notification: that one keeps the title
-"Connecting" and its start time. The device test list below is still to do. The third sync and the new label are not pushed yet.
+"Connecting" and its start time. The device test list below is still to do. All of it is pushed to the fork.
 
 The owner's decisions (2026-12-23):
 - **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
