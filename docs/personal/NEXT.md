@@ -33,7 +33,7 @@ of 15:28; after the install (15:32), none through three readings and the check a
 notification shows the value. Not seen on a device yet: a real outage (phone out of reach), which
 should show it about 6 minutes after the last reading, with that reading's time.
 Built from a3046e315 (test.sh: 14,822 tests, NEW only the Nightscout one above, passes alone);
-**installed on both 2026-12-24, not pushed yet.** The device test list below is still to do.
+installed on both and pushed 2026-12-24. The device test list below is still to do.
 
 The owner's decisions (2026-12-23):
 - **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
