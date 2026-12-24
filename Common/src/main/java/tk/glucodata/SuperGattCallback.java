@@ -337,8 +337,11 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
     /**
      * Record the shared "Loss of signal" state. Extracted so a driver that recovers the
      * link its own way still reports it the same to the UI and the error history.
+     * This link being quiet is no loss while the other device's readings of the sensor
+     * keep it current.
      */
     protected final void noteLossOfSignal(long now) {
+        if (otherDeviceKeepsItCurrent(System.currentTimeMillis())) return;
         synchronized (lossStateLock) {
             final long wallNow = System.currentTimeMillis();
             constatstatusstr = SIGNAL_LOSS_STATUS;
@@ -353,13 +356,42 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
                 // alarm is switched off. A secondary sensor must not replace the reading of
                 // the sensor that owns the ongoing notification.
                 lossNotified = true;
-                final long lastReading = charcha[0] != 0L ? charcha[0]
-                        : (lastfoundL != 0L ? lastfoundL : Natives.lastglucosetime());
-                Notify.notifySignalLoss(lastReading);
+                Notify.notifySignalLoss(newestReadingMs());
             }
             Log.i(LOG_ID, SerialNumber + " loss of signal, last reading "
                     + (charcha[0] == 0L ? "never" : (wallNow - charcha[0]) / 1000 + "s ago"));
         }
+    }
+
+    /**
+     * Whether the newest reading of this sensor is current and is the other device's. A
+     * watch that leaves a G7 to the phone has no link of its own, and every
+     * reconciliation (SensorOwnershipRuntime.nudge) reported that as a loss, within a
+     * minute of each reading the phone sent. Once those readings stop, the next check
+     * reports the loss.
+     */
+    private boolean otherDeviceKeepsItCurrent(long nowMs) {
+        synchronized (realtimeReadingOrderLock) {
+            if (realtimeReadingSensorId != null && SensorIdentity.matches(SerialNumber, realtimeReadingSensorId)) {
+                return realtimeReadingFromPeer
+                        && NotificationRefreshPolicy.isFresh(realtimeReadingTimeMs, nowMs, Notify.glucosetimeout);
+            }
+        }
+        // No reading since this process started: what is stored may still be current.
+        return charcha[0] == 0L && readsAlongside() && isNotificationSensor()
+                && NotificationRefreshPolicy.isFresh(Natives.lastglucosetime(), nowMs, Notify.glucosetimeout);
+    }
+
+    /** When the newest reading of this sensor was taken, by this device or the other one. */
+    private long newestReadingMs() {
+        long newest = charcha[0];
+        synchronized (realtimeReadingOrderLock) {
+            if (realtimeReadingSensorId != null && SensorIdentity.matches(SerialNumber, realtimeReadingSensorId)) {
+                newest = Math.max(newest, realtimeReadingTimeMs);
+            }
+        }
+        if (newest != 0L) return newest;
+        return lastfoundL != 0L ? lastfoundL : Natives.lastglucosetime();
     }
 
     /** Clear a matching callback's loss label when an external/managed reading recovers it. */
@@ -412,9 +444,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
             synchronized (cb.lossStateLock) {
                 if (!SIGNAL_LOSS_STATUS.equals(cb.constatstatusstr)) return;
                 cb.lossNotified = true;
-                final long lastReading = cb.charcha[0] != 0L ? cb.charcha[0]
-                        : (lastfoundL != 0L ? lastfoundL : Natives.lastglucosetime());
-                Notify.notifySignalLoss(lastReading);
+                Notify.notifySignalLoss(cb.newestReadingMs());
                 return;
             }
         }
