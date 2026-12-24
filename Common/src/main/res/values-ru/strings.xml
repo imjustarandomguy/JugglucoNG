@@ -3964,7 +3964,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_above_status_bar">Поверх строки состояния</string>
     <string name="floating_above_status_bar_desc">Можно нажимать и поверх строки состояния</string>
     <string name="floating_accessibility_service_off">Включите «%1$s» в настройках специальных возможностей</string>
-    <string name="floating_accessibility_service_label">JugglucoNG плавающая глюкоза</string>
+    <string name="floating_accessibility_service_label">Glucy плавающая глюкоза</string>
     <string name="floating_accessibility_service_desc">Позволяет нажимать на плавающую глюкозу поверх строки состояния. Не читает экран.</string>
     <string name="floating_restricted_settings_hint">Если Android пишет «Ограниченная настройка»: в сведениях о приложении нажмите ⋮ → Разрешить ограниченные настройки, затем включите службу.</string>
     <string name="floating_open_app_info">О приложении</string>

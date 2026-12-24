@@ -3840,7 +3840,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_above_status_bar">Au-dessus de la barre d\'état</string>
     <string name="floating_above_status_bar_desc">Reste touchable au-dessus de la barre d\'état</string>
     <string name="floating_accessibility_service_off">Activez « %1$s » dans les paramètres d\'accessibilité</string>
-    <string name="floating_accessibility_service_label">JugglucoNG glucose flottant</string>
+    <string name="floating_accessibility_service_label">Glucy glucose flottant</string>
     <string name="floating_accessibility_service_desc">Permet de toucher le glucose flottant au-dessus de la barre d\'état. Ne lit pas l\'écran.</string>
     <string name="floating_restricted_settings_hint">Si Android indique « Paramètre restreint » : dans Infos sur l\'appli, touchez ⋮ → Autoriser les paramètres restreints, puis activez le service.</string>
     <string name="floating_open_app_info">Infos sur l\'appli</string>
