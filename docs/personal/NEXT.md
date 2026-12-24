@@ -23,15 +23,17 @@ guards our received-treatment code: when it is NEW, run it alone. Both release b
 21:51**, over 1.3.3-Alpha: data and permissions kept, no crash, readings on both (the owner
 confirmed the watch). To check readings over adb, use the `/sync2/chunk` lines of `dumpsys
 activity service WearableService`; the title "Connecting" of the watch's ongoing notification is its start text and
-says nothing, but a change of `mUpdateTimeMs` about a minute after a reading did (next item).
+is not shown (the list reads "Glucy" and the value). A loss is notification 81433, or that status.
 **The watch's "Loss of signal (No new value since ...)" while readings came** (owner, 2026-12-24):
 the watch leaves the G7 to the phone, and with automatic switching each one-minute reconciliation
 (`SensorOwnershipRuntime.nudge`) took its idle link for an outage. Fixed on `feat/wear-read-toggle`
 (`noteLossOfSignal`: no loss while the other device's reading is current; "since" is the newest
-reading of either device). To see on the watch: no such text while readings come; with the phone
-out of reach, it appears about 6 minutes after the last reading, with that reading's time.
+reading of either device). Seen on the watch 2026-12-24: before, posted at 15:31:13 for a reading
+of 15:28; after the install (15:32), none through three readings and the check at 15:41, and the
+notification shows the value. Not seen on a device yet: a real outage (phone out of reach), which
+should show it about 6 minutes after the last reading, with that reading's time.
 Built from a3046e315 (test.sh: 14,822 tests, NEW only the Nightscout one above, passes alone);
-**not installed and not pushed yet.** The device test list below is still to do.
+**installed on both 2026-12-24, not pushed yet.** The device test list below is still to do.
 
 The owner's decisions (2026-12-23):
 - **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
