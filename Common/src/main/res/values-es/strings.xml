@@ -4185,7 +4185,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="floating_above_status_bar">Sobre la barra de estado</string>
     <string name="floating_above_status_bar_desc">Se puede tocar también sobre la barra de estado</string>
     <string name="floating_accessibility_service_off">Activa «%1$s» en los ajustes de accesibilidad</string>
-    <string name="floating_accessibility_service_label">JugglucoNG glucosa flotante</string>
+    <string name="floating_accessibility_service_label">Glucy glucosa flotante</string>
     <string name="floating_accessibility_service_desc">Permite tocar la glucosa flotante sobre la barra de estado. No lee la pantalla.</string>
     <string name="floating_restricted_settings_hint">Si Android muestra «Ajuste restringido»: en Información de la aplicación, toca ⋮ → Permitir ajustes restringidos y después activa el servicio.</string>
     <string name="floating_open_app_info">Información de la aplicación</string>

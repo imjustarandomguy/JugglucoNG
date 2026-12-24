@@ -3908,7 +3908,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_above_status_bar">Sopra la barra di stato</string>
     <string name="floating_above_status_bar_desc">Resta toccabile sopra la barra di stato</string>
     <string name="floating_accessibility_service_off">Attiva «%1$s» nelle impostazioni di accessibilità</string>
-    <string name="floating_accessibility_service_label">JugglucoNG glicemia fluttuante</string>
+    <string name="floating_accessibility_service_label">Glucy glicemia fluttuante</string>
     <string name="floating_accessibility_service_desc">Rende toccabile la glicemia fluttuante sopra la barra di stato. Non legge lo schermo.</string>
     <string name="floating_restricted_settings_hint">Se Android indica «Impostazione con limitazioni»: in Informazioni app tocca ⋮ → Consenti impostazioni con limitazioni, poi attiva il servizio.</string>
     <string name="floating_open_app_info">Informazioni app</string>

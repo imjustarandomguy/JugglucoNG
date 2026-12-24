@@ -4102,7 +4102,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="floating_above_status_bar">Korka baararka xaaladda</string>
     <string name="floating_above_status_bar_desc">Weli waa la taaban karaa korka baararka xaaladda</string>
     <string name="floating_accessibility_service_off">Shid “%1$s” ee goobaha gelitaanka</string>
-    <string name="floating_accessibility_service_label">JugglucoNG gulukoos sabaynaya</string>
+    <string name="floating_accessibility_service_label">Glucy gulukoos sabaynaya</string>
     <string name="floating_accessibility_service_desc">Waxay u oggolaataa in gulukooska sabaynaya la taabto korka baararka xaaladda. Ma akhriyo shaashadda.</string>
     <string name="floating_restricted_settings_hint">Haddii Android uu yiraahdo “Dejin xaddidan”: Macluumaadka app-ka, taabo ⋮ → U oggolow dejimaha xaddidan, kadibna shid adeegga.</string>
     <string name="floating_open_app_info">Macluumaadka app-ka</string>
