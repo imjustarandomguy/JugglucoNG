@@ -10,8 +10,8 @@ setup and branch model. Paths are relative to `Common/src/`.
 full sync"), then a quick sync for the four commits upstream pushed while it ran,
 `quick/2026-12-23b`, then `quick/2026-12-23c` for the 1.3.4 release (#1251). The topic
 branches sit on a366b485e (old tips `backup/2026-12-23/*`), only `perf/dexcom-no-wear-wake` on
-873a85289. `feat/floating-glucose` got the new name in its label. The four: the bundled watch face shows every selected sensor (#1247), journal entries
-on the watch charts and quick carbs (#1248), Clone past 14.5 days on 28-day sensors (#1249), and
+873a85289. `feat/floating-glucose` got the new name in its label. The four: the bundled watch
+face shows every selected sensor (#1247), journal entries on the watch charts and quick carbs (#1248), Clone past 14.5 days on 28-day sensors (#1249), and
 **the app is now called Glucy**, with a new icon (#911; same package, so it installs over).
 test.sh on `quick/2026-12-23c`: 14,814 tests, phone and watch; the only NEW failure was
 `NightscoutJournalFollowerImporterTests`, which passes alone here and on `fix/nightscout`: in a
@@ -20,8 +20,10 @@ SQLite error (Windows only) into "0 imported". It is not in the baseline on purp
 guards our received-treatment code: when it is NEW, run it alone. Both release builds are
 1.3.4-Alpha, signed with the owner's key (APKs in ng-wt-sync,
 `Common/build/outputs/apk/{mobile,wear}/release`). **Installed on both devices 2026-12-23
-21:51**, over 1.3.3-Alpha: data and permissions kept, no crash. The device test list below is
-still to do. The third sync and the new label are not pushed yet.
+21:51**, over 1.3.3-Alpha: data and permissions kept, no crash, readings on both (the owner
+confirmed the watch). To check readings over adb, use the `/sync2/chunk` lines of `dumpsys
+activity service WearableService`, not the watch's ongoing notification: that one keeps the title
+"Connecting" and its start time. The device test list below is still to do. The third sync and the new label are not pushed yet.
 
 The owner's decisions (2026-12-23):
 - **Dots**: upstream's switch and size; `feat/readings-as-dots` only adds the notification,
