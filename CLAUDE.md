@@ -1,9 +1,10 @@
-# Personal fork of JugglucoNG
+# Personal fork of Glucy (formerly JugglucoNG)
 
 This checkout is the owner's personal fork (`imjustarandomguy/JugglucoNG`) of
-`ctqvva/JugglucoNG`. The `personal` branch is `main` plus a merge of every fix
-and feature the owner uses. It exists only for testing on the owner's devices,
-and the phone and watch APKs are built from it.
+`ctqvva/Glucy`, which was `ctqvva/JugglucoNG` until 2026-12-23. The `personal`
+branch is `main` plus a merge of every fix and feature the owner uses. It exists
+only for testing on the owner's devices, and the phone and watch APKs are built
+from it.
 
 - To set up a machine, build, sign, install, or update from upstream, follow
   [docs/personal/BUILD.md](docs/personal/BUILD.md).

@@ -2,16 +2,24 @@
 
 This guide is for the `personal` branch of
 [imjustarandomguy/JugglucoNG](https://github.com/imjustarandomguy/JugglucoNG), a
-fork of [ctqvva/JugglucoNG](https://github.com/ctqvva/JugglucoNG). It is written
+fork of [ctqvva/Glucy](https://github.com/ctqvva/Glucy) (JugglucoNG until
+2026-12-23). It is written
 so that an AI coding agent (or a person) can set up a fresh Windows machine,
 build signed phone and watch APKs, and keep the fork current. Follow it in
 order. Where a step needs the owner's decision or secrets, stop and ask.
+
+**The name.** Upstream renamed the app to Glucy on 2026-12-23 and we follow it. New texts of
+ours say Glucy. These keep the old name, as upstream does, so never search and replace it:
+the package `tk.glucodata.ng`, the `"JugglucoNG"` in Nightscout uploads (the app recognises its
+own treatments by it), certificate and pairing names, and the local APK file names. This fork,
+its folder and the signing key keep theirs too. Upstream's own Glucy APKs are signed with another
+key: Android refuses them over ours, and uninstalling ours to get around that deletes its data.
 
 ## Branch model
 
 | Branch | Purpose |
 |---|---|
-| `main` | Mirror of upstream `ctqvva/JugglucoNG` `main`. Never commit here. |
+| `main` | Mirror of upstream `ctqvva/Glucy` `main`. Never commit here. |
 | `fix/*`, `feat/*` | One topic each, branched from `main` (or stacked on another topic, as noted). Each is a ready pull request for upstream. A topic merges its original one-change branches, which are then deleted; their commits stay in the topic. |
 | `personal` | `main` + a merge of every `fix/*`/`feat/*` branch still useful, + this guide. **APKs are built from here.** |
 
@@ -60,7 +68,7 @@ results): [BATTERY.md](BATTERY.md). Reviews of 2026-10-08 and what was fixed:
 The branches are not yet one-PR-each: [REVIEW.md](REVIEW.md) and
 [REVIEW-COPILOT.md](REVIEW-COPILOT.md) (2026-10-08) list what to split, squash,
 scrub and translate first, and the order to send them in. To send one as a pull
-request to `ctqvva/JugglucoNG`:
+request to `ctqvva/Glucy`:
 
 1. Update `main` from upstream, then rebase the branch onto it (upstream moves).
 2. Squash it to one commit if it has review follow-ups, e.g. on a fresh branch:
@@ -106,7 +114,7 @@ personal GitHub account `imjustarandomguy` instead, for both commits and pushes.
 ```bash
 git clone https://imjustarandomguy@github.com/imjustarandomguy/JugglucoNG.git
 cd JugglucoNG
-git remote add upstream https://github.com/ctqvva/JugglucoNG.git
+git remote add upstream https://github.com/ctqvva/Glucy.git
 git remote set-url --push upstream DISABLED
 git config user.email 22948718+imjustarandomguy@users.noreply.github.com
 git fetch upstream
@@ -279,7 +287,7 @@ else (in particular the public `everyone.keystore`) means the signing
 properties were not picked up; do not install. `apksigner.bat` needs `java` on
 `PATH`, e.g. `export PATH="/c/Program Files/Android/Android Studio/jbr/bin:$PATH"`.
 
-- **First install** over an official JugglucoNG (signed by the maintainer)
+- **First install** over an official Glucy or JugglucoNG (signed by the maintainer)
   needs the official app uninstalled first, which deletes its data. Ask the
   owner to export their data first.
 - Phone: USB or wireless debugging, then `adb install -r <phone apk>`.
@@ -386,6 +394,9 @@ git push --force-with-lease=personal:$OLD origin personal
   themselves. After each rebase/merge, check every `values*/strings.xml` for a
   duplicated `name=` (a union of two edits of one string keeps both). (`name="settings"`
   shows twice in three locales: one is upstream's commented-out line.)
+- Third one the same day, **2026-12-23c (main f6ce67733, #1251: the repository's new address and
+  the 1.3.4 release)**: `quick/2026-12-23c`, no conflict, plus the new name in the floating
+  glucose accessibility label (`feat/floating-glucose`).
 - Quick sync the same day, **2026-12-23b (main 873a85289, #1247, #1248, #1249 and the rename to
   Glucy, #911)**: `quick/2026-12-23b` = `rebuild/2026-12-23` + the merge, run with
   `OLD=rebuild/2026-12-23 DATE=2026-12-23b` (a second sync on one day needs its own `DATE`, or it
@@ -529,7 +540,7 @@ git push --force-with-lease=personal:$OLD origin personal
   conflicts in files upstream is actively reworking.
 - If a branch was merged upstream, delete it locally and on `origin`, and
   remove it from the table above.
-- Pull requests go from a `fix/*` branch on `origin` to `ctqvva/JugglucoNG`
+- Pull requests go from a `fix/*` branch on `origin` to `ctqvva/Glucy`
   `main`. New user-facing strings must be added to every `values-*` locale.
 
 ## Build log
