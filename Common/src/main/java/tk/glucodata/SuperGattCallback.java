@@ -374,27 +374,52 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
      * reports the loss.
      */
     private boolean otherDeviceKeepsItCurrent(long nowMs) {
-        synchronized (realtimeReadingOrderLock) {
-            if (realtimeReadingSensorId != null && SensorIdentity.matches(SerialNumber, realtimeReadingSensorId)) {
-                return realtimeReadingFromPeer
-                        && NotificationRefreshPolicy.isFresh(realtimeReadingTimeMs, nowMs, Notify.glucosetimeout);
-            }
+        final long peerMs = lastPeerReadingMs;
+        final long localMs = charcha[0];
+        if (peerMs > 0L) {
+            // A peer reading within SAME_READING_MS of this device's own reading is the
+            // same reading under the other device's clock, so this device is reading it.
+            final boolean localTookIt = localMs >= peerMs
+                    || RealtimeReadingPolicy.isOtherDevicesCopy(peerMs, true, localMs, false);
+            return !localTookIt
+                    && NotificationRefreshPolicy.isFresh(peerMs, nowMs, Notify.glucosetimeout);
         }
-        // No reading since this process started: what is stored may still be current.
-        return charcha[0] == 0L && readsAlongside() && isNotificationSensor()
+        // No peer reading since this process started: what is stored may still be current.
+        return localMs == 0L && readsAlongside() && isNotificationSensor()
                 && NotificationRefreshPolicy.isFresh(Natives.lastglucosetime(), nowMs, Notify.glucosetimeout);
     }
 
     /** When the newest reading of this sensor was taken, by this device or the other one. */
     private long newestReadingMs() {
-        long newest = charcha[0];
-        synchronized (realtimeReadingOrderLock) {
-            if (realtimeReadingSensorId != null && SensorIdentity.matches(SerialNumber, realtimeReadingSensorId)) {
-                newest = Math.max(newest, realtimeReadingTimeMs);
-            }
-        }
+        final long newest = Math.max(charcha[0], lastPeerReadingMs);
         if (newest != 0L) return newest;
         return lastfoundL != 0L ? lastfoundL : Natives.lastglucosetime();
+    }
+
+    /**
+     * Record a peer reading on the matching callback so both main and secondary overlapping
+     * sensors track peer freshness independently of the process-wide main-sensor state.
+     */
+    private static void recordPeerReading(String sensorSerial, long timmsec) {
+        if (sensorSerial == null || sensorSerial.isEmpty() || timmsec <= 0L) return;
+        final long nowMs = System.currentTimeMillis();
+        for (SuperGattCallback cb : SensorBluetooth.gattcallbacks) {
+            if (cb == null || cb.SerialNumber == null
+                    || !SensorIdentity.matches(cb.SerialNumber, sensorSerial)) continue;
+            synchronized (cb.lossStateLock) {
+                if (timmsec > cb.lastPeerReadingMs) {
+                    cb.lastPeerReadingMs = timmsec;
+                }
+            }
+            // Non-main sensors return early in dowithglucose before clearCallbackLossState;
+            // clear a stale loss label here when the peer reading is current without touching
+            // the main sensor's notification (guarded inside clearLossOfSignalState).
+            if (NotificationRefreshPolicy.isFresh(timmsec, nowMs, Notify.glucosetimeout)
+                    && !cb.isNotificationSensor()) {
+                cb.clearLossOfSignalState();
+            }
+            return;
+        }
     }
 
     /** Clear a matching callback's loss label when an external/managed reading recovers it. */
@@ -441,11 +466,13 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
      */
     static void repostLossForSelectedSensor(String serial) {
         if (serial == null || serial.isEmpty()) return;
+        final long nowMs = System.currentTimeMillis();
         for (SuperGattCallback cb : SensorBluetooth.gattcallbacks) {
             if (cb == null || cb.SerialNumber == null
                     || !SensorIdentity.matches(cb.SerialNumber, serial)) continue;
             synchronized (cb.lossStateLock) {
                 if (!SIGNAL_LOSS_STATUS.equals(cb.constatstatusstr)) return;
+                if (cb.otherDeviceKeepsItCurrent(nowMs)) return;
                 cb.lossNotified = true;
                 Notify.notifySignalLoss(cb.newestReadingMs());
                 return;
@@ -570,6 +597,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
     private final Object lossStateLock = new Object();
     private boolean lossRecorded = false;
     private volatile boolean lossNotified = false;
+    private volatile long lastPeerReadingMs = 0L;
     public String handshake = "";
     long[] wrotepass = { 0L, 0L };
     long[] charcha = { 0L, 0L };
@@ -604,6 +632,17 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
                 }
             } catch (Throwable error) {
                 Log.stack(LOG_ID, "resetRealtimeAfterRollback", error);
+            }
+        }
+        if (sensorId != null && !sensorId.isEmpty()) {
+            for (SuperGattCallback cb : SensorBluetooth.gattcallbacks) {
+                if (cb == null || cb.SerialNumber == null
+                        || !SensorIdentity.matches(cb.SerialNumber, sensorId)) continue;
+                synchronized (cb.lossStateLock) {
+                    if (cb.lastPeerReadingMs > nowMs) {
+                        cb.lastPeerReadingMs = 0L;
+                    }
+                }
             }
         }
     }
@@ -901,6 +940,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
         if (sensorSerial == null || sensorSerial.isEmpty() || timmsec <= 0L || !reading.getHasValue()) {
             return;
         }
+        recordPeerReading(sensorSerial, timmsec);
         if (glucosealarms == null) {
             glucosealarms = GlucoseAlarmsAccess.create(Applic.app);
         }
