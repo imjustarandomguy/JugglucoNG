@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import tk.glucodata.Log
 import tk.glucodata.R
 import tk.glucodata.RestrictedMode
@@ -65,6 +66,7 @@ object InsulinReminders {
     private const val CHANNEL_ID = "insulin_reminders"
     private const val NOTIFICATION_TAG = "insulin_reminder"
     private const val CONFIRMATION_TIMEOUT_MS = 8_000L
+    internal const val PRE_FIRE_SYNC_TIMEOUT_MS = 4_500L
     private const val URI_SCHEME = "tk.glucodata.insulin-reminder"
 
     internal const val ACTION_REMINDER = "tk.glucodata.insulin_reminder.REMINDER"
@@ -86,6 +88,8 @@ object InsulinReminders {
     private val scheduleLock = Any()
     // One Log at a time: two quick taps must not both find the dose missing.
     private val logLock = Mutex()
+    @Volatile
+    internal var preFireSyncForTests: (suspend (Context) -> Unit)? = null
 
     /**
      * Process start: watches the presets for as long as the process lives. Room re-reads the
@@ -168,6 +172,17 @@ object InsulinReminders {
             .forEach { manager.cancel(NOTIFICATION_TAG, notificationId(it)) }
     }
 
+    /**
+     * Takes down an active reminder when a new insulin entry arrives from any source
+     * (manual save, Nightscout import, Clone sync, or pen import).
+     */
+    @JvmStatic
+    fun onInsulinEntryWritten(context: Context, insulinPresetId: Long?) {
+        val presetId = insulinPresetId ?: return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.cancel(NOTIFICATION_TAG, notificationId(presetId))
+    }
+
     /** What keeps reminders from arriving as set, for the insulin library to say. */
     enum class DeliveryProblem {
         /** Notifications are off for the app or for the reminder channel: nothing shows. */
@@ -232,17 +247,40 @@ object InsulinReminders {
         val preset = repository.getInsulinPresetsSnapshot().firstOrNull { it.id == slot.presetId } ?: return
         if (!InsulinReminderPolicy.remindsFor(preset)) return
         val windowStart = InsulinReminderPolicy.windowStart(dueAt, slot.minuteOfDay, preset.reminderTimes)
-        val entries = repository.getEntriesBetweenSnapshot(
+        var entries = repository.getEntriesBetweenSnapshot(
             windowStart,
             now + InsulinReminderPolicy.FUTURE_TOLERANCE_MILLIS
         )
-        if (InsulinReminderPolicy.shouldNotify(preset, slot.minuteOfDay, dueAt, now, entries)) {
+        if (!InsulinReminderPolicy.shouldNotify(preset, slot.minuteOfDay, dueAt, now, entries)) {
+            return
+        }
+        // Pull fresh external treatments (e.g. Nightscout) before firing so a dose entered from
+        // another client isn't missed between periodic syncs. Bounded so offline/slow servers
+        // never delay or block the reminder.
+        withTimeoutOrNull(PRE_FIRE_SYNC_TIMEOUT_MS) {
+            runCatching {
+                val syncHook = preFireSyncForTests
+                if (syncHook != null) {
+                    syncHook(context)
+                } else {
+                    InsulinReminderExternalSync.syncBeforeReminder(context)
+                }
+            }.onFailure { Log.i(LOG_ID, "pre-fire sync failed: ${it.message}") }
+        }
+        val checkNow = System.currentTimeMillis()
+        entries = repository.getEntriesBetweenSnapshot(
+            windowStart,
+            checkNow + InsulinReminderPolicy.FUTURE_TOLERANCE_MILLIS
+        )
+        if (InsulinReminderPolicy.shouldNotify(preset, slot.minuteOfDay, dueAt, checkNow, entries)) {
             val lastDose = InsulinReminderPolicy.lastDose(
-                repository.getEntriesBetweenSnapshot(now - InsulinReminderPolicy.LAST_DOSE_LOOKBACK_MILLIS, now),
+                repository.getEntriesBetweenSnapshot(checkNow - InsulinReminderPolicy.LAST_DOSE_LOOKBACK_MILLIS, checkNow),
                 preset,
-                now
+                checkNow
             )
-            postReminder(context, preset, slot, dueAt, lastDose, now)
+            postReminder(context, preset, slot, dueAt, lastDose, checkNow)
+        } else {
+            Log.i(LOG_ID, "reminder ${slot.key} suppressed after pre-fire external sync")
         }
     }
 

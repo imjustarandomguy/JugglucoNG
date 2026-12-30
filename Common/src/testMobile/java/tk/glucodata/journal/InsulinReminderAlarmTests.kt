@@ -60,6 +60,7 @@ class InsulinReminderAlarmTests {
 
     @After
     fun close() {
+        InsulinReminders.preFireSyncForTests = null
         setSingleton(HistoryDatabase::class.java, "INSTANCE", null)
         setSingleton(FoodLibraryDatabase::class.java, "instance", null)
         history.close()
@@ -94,6 +95,61 @@ class InsulinReminderAlarmTests {
         }
         ring()
         assertEquals(1, notifications.size)
+    }
+
+    @Test
+    fun preFireExternalSyncSuppressesReminderWhenDoseArrivesJustInTime() {
+        restore()
+        val now = System.currentTimeMillis()
+        val intent: Intent = Intent(shadowOf(alarms.single().operation).savedIntent)
+            .putExtra("due_at", now)
+            .putExtra("scheduled_for", now)
+        InsulinReminders.preFireSyncForTests = {
+            tk.glucodata.data.journal.JournalRepository().upsertEntry(
+                tk.glucodata.data.journal.JournalEntryInput(
+                    timestamp = now - 60_000L,
+                    type = tk.glucodata.data.journal.JournalEntryType.INSULIN,
+                    title = "Tresiba",
+                    amount = 18f,
+                    insulinPresetId = PRESET.toLong(),
+                    source = tk.glucodata.data.journal.JournalEntrySource.NIGHTSCOUT,
+                )
+            )
+        }
+        val done = CountDownLatch(1)
+        InsulinReminders.handleAsync(app, intent) { done.countDown() }
+        assertTrue(done.await(20, TimeUnit.SECONDS))
+        assertTrue("reminder must stay silent when pre-fire sync imports the dose", notifications.isEmpty())
+    }
+
+    @Test
+    fun preFireExternalSyncFailureDoesNotSuppressReminder() {
+        restore()
+        InsulinReminders.preFireSyncForTests = {
+            throw java.io.IOException("offline")
+        }
+        ring()
+        assertEquals(1, notifications.size)
+    }
+
+    @Test
+    fun importedExternalInsulinDoseDismissesAlreadyPostedReminder() = runBlocking {
+        restore()
+        InsulinReminders.preFireSyncForTests = {}
+        ring()
+        assertEquals(1, notifications.size)
+
+        tk.glucodata.data.journal.JournalRepository().upsertEntry(
+            tk.glucodata.data.journal.JournalEntryInput(
+                timestamp = System.currentTimeMillis(),
+                type = tk.glucodata.data.journal.JournalEntryType.INSULIN,
+                title = "Tresiba",
+                amount = 18f,
+                insulinPresetId = PRESET.toLong(),
+                source = tk.glucodata.data.journal.JournalEntrySource.NIGHTSCOUT,
+            )
+        )
+        assertTrue("imported Nightscout dose must clear active reminder notification", notifications.isEmpty())
     }
 
     private fun restore() = runBlocking {
