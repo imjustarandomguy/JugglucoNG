@@ -2935,7 +2935,9 @@ fun SensorCard(
                                         stringResource(R.string.dexcom_health_jitter_value, levelLabel, jitterAmount),
                                     )
                                 }
-                                if (report.sensorErrors24h > 0 || report.gapCount24h > 0) {
+                                if (report.verdict != tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.COLLECTING &&
+                                    (report.sensorErrors24h > 0 || report.gapCount24h > 0)
+                                ) {
                                     val causeText = when (report.gapCause) {
                                         tk.glucodata.data.DexcomSensorHealthAnalyzer.GapCause.SENSOR_ERRORS ->
                                             stringResource(R.string.dexcom_health_errors_sensor_side, report.sensorErrors24h)
