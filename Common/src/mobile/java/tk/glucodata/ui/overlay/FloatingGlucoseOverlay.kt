@@ -13,15 +13,18 @@ import android.graphics.Typeface // Added for Google Sans
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
@@ -52,40 +57,122 @@ import tk.glucodata.service.FloatingGlucoseService.CutoutEdge
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import tk.glucodata.data.settings.FloatingSettingsRepository
 import tk.glucodata.ui.theme.MainFontFile
 import tk.glucodata.ui.GlucosePoint
+import tk.glucodata.ui.GlucosePaletteState
 import tk.glucodata.ui.components.TrendIndicator
 import tk.glucodata.logic.TrendEngine
 import tk.glucodata.data.calibration.CalibrationManager
 import tk.glucodata.ui.getDisplayValues
 import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.DisplayDataState
+import tk.glucodata.GlucoseValueTone
 import tk.glucodata.Natives
 import tk.glucodata.Notify
 import tk.glucodata.SensorIdentity
 import tk.glucodata.UiRefreshBus
-import tk.glucodata.MultiSensorSelection
 import tk.glucodata.ui.PeerCurrentReading
 import tk.glucodata.ui.SecondarySensorDisplay
 
+/**
+ * A stale reading on the pill: its last value stays, dimmed, beside the next-reading
+ * ring's amber; "—" is only for no value at all. Pure, see the tests.
+ */
+internal object FloatingStaleValue {
+    /** Opacity of a stale value against a current one: clearly old, still readable. */
+    const val DIMMED_ALPHA = 0.5f
+
+    /**
+     * The opacity factor for the value, its trend arrow and its secondary value:
+     * [DIMMED_ALPHA] while there is a value and it is [stale], the same flag the
+     * next-reading ring is late by; 1 otherwise.
+     */
+    fun alpha(hasValue: Boolean, stale: Boolean): Float = if (hasValue && stale) DIMMED_ALPHA else 1f
+}
+
+/** Width of the details card; the service places its window by it. */
+internal val FloatingDetailsCardWidth = 260.dp
+
+/**
+ * The reading the pill shows, resolved by FloatingGlucoseService: the newest of the
+ * readings it follows, and the current value as the notification resolves it,
+ * with the selected peer sensors' current readings for the secondary slot
+ * ([peers], see SecondarySensorDisplay.fallback; empty unless it can use them), and
+ * the change to it over [deltaIntervalMinutes] ([deltaText]; empty while not shown).
+ *
+ * The pill used to resolve the current value itself, keyed on the readings and the
+ * refresh revision. The resolution reads the live reading, which Compose does not
+ * observe, so a change that moved none of the keys (the live reading expiring, a value
+ * revised under the same time) left the pill on the old one.
+ *
+ * [revision] changes with every new reading, so the pill can say which one it drew.
+ * [intervalMillis] is the sensor's reading interval, 0 when not known; see
+ * FloatingNextReading.intervalMillis.
+ */
+data class FloatingPillReading(
+    val point: GlucosePoint?,
+    val snapshot: CurrentDisplaySource.Snapshot?,
+    val sensorId: String?,
+    val revision: Long = 0L,
+    val intervalMillis: Long = 0L,
+    val peers: List<PeerCurrentReading> = emptyList(),
+    val deltaText: String = "",
+    val deltaIntervalMinutes: Int = tk.glucodata.GlucoseDelta.DEFAULT_INTERVAL_MINUTES,
+) {
+    /**
+     * Time of the reading shown: the value's own (the live reading may be newer than the
+     * stored one), else the stored one's. The time to the next reading counts from it.
+     */
+    val readingTime: Long
+        get() = maxOf(snapshot?.timeMillis ?: 0L, point?.timestamp ?: 0L)
+
+    companion object {
+        val NONE = FloatingPillReading(point = null, snapshot = null, sensorId = null)
+    }
+}
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun FloatingGlucoseOverlay(
     repository: FloatingSettingsRepository,
-    historyFlow: Flow<List<GlucosePoint>>,
+    /** The readings; a StateFlow, so a new composition starts from the loaded ones. */
+    historyFlow: StateFlow<List<GlucosePoint>>,
+    /** The reading to show, resolved by the service. */
+    readingFlow: StateFlow<FloatingPillReading>,
+    /** The service's freshness clock, shared with the details card; see nextOverlayFreshnessCheckDelay. */
+    freshnessNowFlow: StateFlow<Long>,
+    /** Each item asks for a frame of the pill's recomposer, as a tap does; see FloatingPillWatchdog. */
+    frameRequests: Flow<Unit> = emptyFlow(),
+    /** Called with the [FloatingPillReading.revision] the pill draws, each time it draws. */
+    onReadingDrawn: (Long) -> Unit = {},
+    /**
+     * Called with the [FloatingPillReading.revision] the pill composed, after each of its
+     * recompositions is applied; the service puts its window back at screen on only once
+     * the handed one is, see FloatingPillPresence.
+     */
+    onReadingComposed: (Long) -> Unit = {},
     onUpdatePosition: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
-    cutoutDataFlow: Flow<CutoutData>
+    cutoutDataFlow: Flow<CutoutData>,
+    /** Opens or closes the details card on a tap ("Details on tap"); otherwise a tap opens the app. */
+    onToggleDetails: (() -> Unit)? = null,
+    /** With "Details on tap" on: called, with why, for a tap that does not reach [onToggleDetails]. */
+    onTapNotOpened: (String) -> Unit = {},
+    /** Opens the app (a tap with "Details on tap" off, or a long press on the island). */
+    onOpenApp: () -> Unit,
 ) {
     val context = LocalContext.current
 
     // Settings State
+    val tapShowsDetails by repository.tapShowsDetails.collectAsState(initial = true)
     val isTransparent by repository.isTransparent.collectAsState(initial = false)
     val showSecondary by repository.showSecondary.collectAsState(initial = false)
     val fontSource by repository.fontSource.collectAsState(initial = "APP")
@@ -96,11 +183,13 @@ internal fun FloatingGlucoseOverlay(
     val showArrow by repository.showArrow.collectAsState(initial = true)
     val cornerRadius by repository.cornerRadius.collectAsState(initial = 28f)
     val opacity by repository.backgroundOpacity.collectAsState(initial = FloatingSettingsRepository.DEFAULT_BACKGROUND_OPACITY)
+    val valueRangeColors by repository.valueRangeColors.collectAsState(initial = false)
     val isDynamicIsland by repository.isDynamicIslandEnabled.collectAsState(initial = false)
     val islandNudge by repository.islandNudge.collectAsState(initial = FloatingSettingsRepository.DEFAULT_ISLAND_NUDGE)
     val islandManualOffset by repository.islandManualOffset.collectAsState(initial = FloatingSettingsRepository.DEFAULT_ISLAND_MANUAL_OFFSET)
     val manualGap by repository.islandGap.collectAsState(initial = 0f)
     val useSubtleOutline by repository.useSubtleOutline.collectAsState(initial = false)
+    val showNextReading by repository.showNextReading.collectAsState(initial = true)
     val layoutOrder by repository.layoutOrder.collectAsState(initial = FloatingLayoutOrder.DEFAULT)
 
     // Metrics State (from Service WindowInsets)
@@ -109,76 +198,44 @@ internal fun FloatingGlucoseOverlay(
     val cutoutSize = cutoutData.size
 
     // Data State: History List
-    val history by historyFlow.collectAsState(initial = emptyList())
+    val history by historyFlow.collectAsState()
+    val reading by readingFlow.collectAsState()
     val refreshRevision by UiRefreshBus.revision.collectAsState(initial = 0L)
-    
+
     // Derived Data
-    val selectionRevision by MultiSensorSelection.revision.collectAsState()
-    val requestedSensorId by produceState<String?>(
-        initialValue = null,
-        refreshRevision,
-        selectionRevision,
-    ) {
-        value = withContext(Dispatchers.IO) { SensorIdentity.resolveMainSensor() }
-    }
-    val readings by rememberOverlayReadings(
-        requestedSensorId, listOf(refreshRevision, selectionRevision, history, showDelta, deltaIntervalMinutes),
-    ) { sensorId ->
-        withContext(Dispatchers.IO) {
-            val effectiveSensorId = sensorId ?: SensorIdentity.resolveMainSensor()
-            val snapshot = CurrentDisplaySource.resolveCurrent(Notify.glucosetimeout, effectiveSensorId)
-            val resolvedSensorId = snapshot?.sensorId ?: effectiveSensorId
-            val selectedPeers = SecondarySensorDisplay.selectedPeers(resolvedSensorId)
-            val freshPeers = SecondarySensorDisplay.resolvePeers(selectedPeers)
-            val peers = selectedPeers.map { id ->
-                freshPeers.firstOrNull { it.sensorId == id } ?: PeerCurrentReading(
-                    id, tk.glucodata.NotificationMultiSensorSource.UNAVAILABLE_VALUE, null, Float.NaN, 0L,
-                    available = false,
-                )
-            }
-            val deltaText = tk.glucodata.DisplayDeltaSource.resolve(showDelta, snapshot, deltaIntervalMinutes)
-            OverlayReadings(resolvedSensorId, snapshot, peers, deltaText, deltaIntervalMinutes)
-        }
-    }
-    // Retain the previous complete frame until the next main/peer pair is resolved.
-    val currentSensorId = readings.sensorId
-    val currentSnapshot = readings.snapshot
-    val peerReadings = readings.peers
+    val glucosePoint = reading.point
+    val currentSensorId = reading.sensorId
+    val currentSnapshot = reading.snapshot
+    val peerReadings = reading.peers
     val sensorHistory = remember(history, currentSensorId) {
         history.filter { currentSensorId != null && SensorIdentity.matches(it.sensorSerial, currentSensorId) }
     }
-    val glucosePoint = sensorHistory.lastOrNull() ?: currentSnapshot?.let {
-        GlucosePoint(it.autoValue, "", it.timeMillis, it.rawValue, it.rate, it.sensorId)
+
+    // A frame on request, as a tap's ripple asks for one: the recomposer applies any
+    // pending state changes and recomposes in it. The service asks when the pill drew
+    // another reading than it was handed.
+    LaunchedEffect(frameRequests) {
+        frameRequests.collect { withFrameNanos { } }
     }
+    // Reports what was drawn, not just composed: the frame on screen is the last link.
+    val drawnRevision = reading.revision
+    val reportDrawn = Modifier.drawBehind { onReadingDrawn(drawnRevision) }
+    // And what was composed, once applied: with no window (the screen just came on) it
+    // is what the next window's first frame will draw.
+    SideEffect { onReadingComposed(drawnRevision) }
 
     // The overlay only recomposes on new data, so once readings stop nothing would
-    // ever notice the last one aging out. Re-read the clock until it crosses the
-    // same timeout the widget and dashboard use, then show the no-data state.
-    val latestReadingMillis = maxOf(currentSnapshot?.timeMillis ?: 0L, glucosePoint?.timestamp ?: 0L)
-    val freshnessNow by produceState(System.currentTimeMillis(), latestReadingMillis, currentSnapshot?.timeMillis, peerReadings) {
-        while (true) {
-            value = System.currentTimeMillis()
-            // A peer can expire before the main reading, without another sensor update.
-            val wait = (listOf(latestReadingMillis, currentSnapshot?.timeMillis ?: 0L) + peerReadings.map { it.timeMillis })
-                .mapNotNull { nextOverlayFreshnessCheckDelay(it, value) }.minOrNull() ?: break
-            delay(wait)
-        }
-    }
-    // Every layout (pill, side and top island) reads value and arrow from this.
-    val displayPoint = overlayDisplayPoint(glucosePoint, currentSnapshot?.timeMillis ?: 0L, freshnessNow)
-    
+    // ever notice the last one aging out. The service's clock re-reads the wall clock
+    // until it crosses the same timeout the widget and dashboard use; the reading then
+    // stays, dimmed. The details card reads the same clock.
+    val freshnessNow by freshnessNowFlow.collectAsState()
+    // Every layout (pill, side and top island) dims value and arrow by this; the range
+    // colours and the time to the next reading follow it too.
+    val isStale = !overlayReadingIsFresh(glucosePoint, currentSnapshot?.timeMillis ?: 0L, freshnessNow)
+
     // View Mode & Calibration
     val viewData = remember(currentSnapshot, glucosePoint, currentSensorId) {
-        val resolvedViewMode = currentSnapshot?.viewMode
-        val viewMode = if (resolvedViewMode != null) {
-            resolvedViewMode
-        } else if (!currentSensorId.isNullOrEmpty()) {
-            runCatching {
-                val snapshot = Natives.getSensorUiSnapshot(currentSensorId)
-                if (snapshot != null && snapshot.size >= 2) snapshot[1].toInt() else 0
-            }.getOrDefault(0)
-        } else 0
-        Pair(viewMode, Natives.getunit())
+        Pair(floatingViewMode(currentSnapshot, currentSensorId), Natives.getunit())
     }
     val viewMode = viewData.first
     val unitInt = viewData.second
@@ -186,10 +243,13 @@ internal fun FloatingGlucoseOverlay(
     // Same estimator, window and raw/smoothed choice as every other arrow; the
     // overlay used to omit useRaw, so in raw view modes it regressed over the
     // smoothed series and tilted differently from the hero it floats next to.
-    val trendResult = remember(sensorHistory, viewMode, unitInt, currentSnapshot) {
+    // Over the same points too: the stored history plus the live reading Room
+    // may not hold yet, newest-anchored, as the dashboard and notification use.
+    val trendResult = remember(sensorHistory, viewMode, unitInt, currentSnapshot, currentSensorId) {
         if (sensorHistory.isNotEmpty()) {
+            val stored = sensorHistory.map { tk.glucodata.GlucosePoint(it.timestamp, it.value, it.rawValue) }
             TrendEngine.calculateTrend(
-                sensorHistory,
+                tk.glucodata.DisplayTrendSource.resolveTrendPoints(stored, currentSnapshot, currentSensorId),
                 useRaw = (viewMode == 1 || viewMode == 3),
                 isMmol = (unitInt == 1)
             )
@@ -208,9 +268,10 @@ internal fun FloatingGlucoseOverlay(
     } else {
         70.dp
     }
+    val isDarkTheme = isSystemInDarkTheme()
     val style = rememberFloatingOverlayStyle(
         isTransparent = isTransparent,
-        darkBackdrop = isSystemInDarkTheme(),
+        darkBackdrop = isDarkTheme,
         fontSource = fontSource,
         fontSize = fontSize,
         fontWeightSetting = fontWeightSetting,
@@ -219,26 +280,44 @@ internal fun FloatingGlucoseOverlay(
         useSubtleOutline = useSubtleOutline,
     )
     val overlayInteractionSource = remember { MutableInteractionSource() }
-    val overlayIndication = ripple(
-        bounded = true,
-        color = if (isTransparent) {
-            Color.White.copy(alpha = 0.24f)
-        } else {
-            Color.White.copy(alpha = 0.16f)
-        }
-    )
+    val overlayIndication = remember(isTransparent) {
+        FloatingPillPressIndication(
+            color = if (isTransparent) {
+                Color.White.copy(alpha = 0.24f)
+            } else {
+                Color.White.copy(alpha = 0.16f)
+            }
+        )
+    }
     var pendingDragX by remember { mutableFloatStateOf(0f) }
     var pendingDragY by remember { mutableFloatStateOf(0f) }
-    
+    var dragging by remember { mutableStateOf(false) }
+
+    // A press that ends in no click (the finger left the pill, or the system took the
+    // touch) showed its press and opened nothing: said, for the trace. The free pill's
+    // drags end so too, and are not taps.
+    val currentTapShowsDetails by rememberUpdatedState(tapShowsDetails)
+    val currentOnTapNotOpened by rememberUpdatedState(onTapNotOpened)
+    LaunchedEffect(overlayInteractionSource) {
+        overlayInteractionSource.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Cancel && !dragging && currentTapShowsDetails) {
+                currentOnTapNotOpened("press cancelled")
+            }
+        }
+    }
+
     // Drag Modifier
     val dragModifier = if (isDynamicIsland) Modifier else Modifier.pointerInput(Unit) {
         detectDragGestures(
+            onDragStart = { dragging = true },
             onDragEnd = {
+                dragging = false
                 pendingDragX = 0f
                 pendingDragY = 0f
                 onDragFinished()
             },
             onDragCancel = {
+                dragging = false
                 pendingDragX = 0f
                 pendingDragY = 0f
                 onDragFinished()
@@ -257,16 +336,24 @@ internal fun FloatingGlucoseOverlay(
         }
     }
 
-    val launchIntent = remember(context) {
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    val onPillTap: () -> Unit = {
+        val toggle = onToggleDetails?.takeIf { tapShowsDetails }
+        if (toggle != null && glucosePoint != null) {
+            toggle()
+        } else {
+            if (toggle != null) onTapNotOpened("no reading, opening the app")
+            onOpenApp()
         }
     }
+    val onPillLongPress: () -> Unit = {
+        if (tapShowsDetails) onTapNotOpened("held, opening the app")
+        onOpenApp()
+    }
 
-    val content = if (displayPoint != null) {
-        val point = displayPoint
+    // A stale reading keeps its value (dimmed below); "—" is only for no reading at all.
+    val displayValues = glucosePoint?.let { point ->
         val unit = if (unitInt == 1) "mmol/L" else "mg/dL"
-        val dvs = currentSnapshot?.displayValues ?: run {
+        currentSnapshot?.displayValues ?: run {
             val isRawModeForCal = viewMode == 1 || viewMode == 3
             val hasCalibration = !CalibrationManager.shouldOverwriteSensorValues() &&
                 CalibrationManager.hasActiveCalibration(isRawModeForCal)
@@ -280,37 +367,116 @@ internal fun FloatingGlucoseOverlay(
             } else null
             getDisplayValues(point, viewMode, unit, calibratedValue)
         }
-        val secondaryText = dvs.secondaryStr ?: SecondarySensorDisplay.fallback(
-            dvs, currentSensorId, peerReadings, freshnessNow
+    }
+
+    // Range colours (the app-wide setting) only while the reading is current.
+    // A filled pill is dark in either theme, so it takes the dark-theme shades.
+    val paletteRevision = GlucosePaletteState.revision
+    val primaryValue = displayValues?.primaryValue
+    val finalTextColor = style.textColor
+    // The value's range colour, whether or not the value is drawn in it: the time to the
+    // next reading's ring fills in it too.
+    val rangeColor = remember(
+        primaryValue, isTransparent, isDarkTheme, unitInt, finalTextColor, refreshRevision, paletteRevision,
+    ) {
+        if (primaryValue == null) {
+            finalTextColor
+        } else {
+            Color(
+                GlucoseValueTone.valueColorArgb(
+                    value = primaryValue,
+                    isDark = !isTransparent || isDarkTheme,
+                    isMmol = unitInt == 1,
+                    targetLow = Natives.targetlow(),
+                    targetHigh = Natives.targethigh(),
+                    veryLowThreshold = Natives.alarmverylow(),
+                    veryHighThreshold = Natives.alarmveryhigh(),
+                    fallbackArgb = finalTextColor.toArgb(),
+                    enabled = true,
+                )
+            )
+        }
+    }
+    val valueColor = if (isStale || primaryValue == null || !valueRangeColors) finalTextColor else rangeColor
+
+    // Time to the next reading: a ring around the trend arrow, in every layout (the free
+    // pill and the island, upright or not), so only while the arrow is shown. Late in the
+    // range colours' amber, and late too while the pill is stale.
+    val nextReadingLateColor = remember(isTransparent, isDarkTheme, paletteRevision) {
+        Color(tk.glucodata.GlucoseRangeColors.valueBorderline(!isTransparent || isDarkTheme))
+    }
+    val hasArrow = showArrow && glucosePoint != null
+    val shownArrowSize = if (isDynamicIsland && isVerticalIsland) {
+        (fontSize * 0.78f).coerceIn(10f, 34f).dp
+    } else {
+        (fontSize * 0.9f).coerceIn(12f, 42f).dp
+    }
+    val nextReading = nextReadingIndicator(
+        enabled = showNextReading,
+        readingTime = reading.readingTime,
+        intervalMillis = reading.intervalMillis,
+        stale = isStale,
+        color = finalTextColor,
+        rangeColor = rangeColor,
+        lateColor = nextReadingLateColor,
+        arrowSize = if (hasArrow) shownArrowSize else null,
+    )
+
+    // A stale value is drawn dimmed: the value, its arrow and its own secondary value in
+    // their own colours at reduced opacity, by the same stale flag as the ring's late
+    // state; a peer sensor's current reading beside it is not. Their outline or shadow
+    // stays as it is, for legibility on any background.
+    val valueAlpha = FloatingStaleValue.alpha(hasValue = displayValues != null, stale = isStale)
+    val secondaryAlpha = FloatingStaleValue.alpha(hasValue = displayValues?.secondaryStr != null, stale = isStale)
+    val shownValueColor = valueColor.copy(alpha = valueColor.alpha * valueAlpha)
+    val secondaryValueColor = finalTextColor.copy(alpha = 0.7f * secondaryAlpha)
+    val pillStyle = style.copy(textColor = shownValueColor)
+    val arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)? = nextReading.arrowSlot?.let { ringSlot ->
+        { arrow ->
+            Box(
+                modifier = Modifier.size(ringSlot).then(nextReading.arrowRing),
+                contentAlignment = Alignment.Center
+            ) {
+                arrow()
+            }
+        }
+    }
+
+    val content = if (displayValues != null) {
+        val secondaryText = displayValues.secondaryStr ?: SecondarySensorDisplay.fallback(
+            displayValues, currentSensorId, peerReadings, freshnessNow
         )?.primaryStr ?: tk.glucodata.NotificationMultiSensorSource.UNAVAILABLE_VALUE.takeIf { peerReadings.isNotEmpty() }
         FloatingOverlayContent(
-            primary = dvs.primaryStr,
+            primary = displayValues.primaryStr,
             secondary = secondaryText?.takeIf { showSecondary && it.isNotEmpty() },
-            delta = overlayDeltaText(readings, showDelta, requestedSensorId, deltaIntervalMinutes, freshnessNow)
-                .takeIf { it.isNotEmpty() },
-            trend = trendResult.takeIf { showArrow },
+            delta = overlayDeltaText(
+                OverlayReadings(currentSensorId, currentSnapshot, peerReadings, reading.deltaText, reading.deltaIntervalMinutes),
+                showDelta, currentSensorId, deltaIntervalMinutes, freshnessNow,
+            ).takeIf { it.isNotEmpty() },
+            trend = trendResult.takeIf { hasArrow },
         )
     } else {
         overlayPeerOnlyContent(currentSensorId, peerReadings, freshnessNow, showArrow, showSecondary)
     }
 
-    // Clip and click the pill itself, never a wrapper around it: the island's offset
-    // wrapper is taller by the offset spacer, so its corner radius clamps differently
-    // from the pill's own Surface and its arc cut into the bottom corners.
-    val pillModifier = Modifier
-        .clip(style.shape)
-        .clickable(
-            interactionSource = overlayInteractionSource,
-            indication = overlayIndication
-        ) { launchIntent?.let { context.startActivity(it) } }
-
     if (isDynamicIsland) {
+        // Clip and click the pill itself, never a wrapper around it: the island's offset
+        // wrapper is taller by the offset spacer, so its corner radius clamps differently
+        // from the pill's own Surface and its arc cut into the bottom corners.
+        val pillModifier = Modifier
+            .clip(style.shape)
+            .combinedClickable(
+                interactionSource = overlayInteractionSource,
+                indication = null,
+                onLongClick = onPillLongPress,
+                onClick = onPillTap,
+            )
         CutoutOffsetLayout(
             edge = cutoutEdge,
             centre = cutoutData.centre,
             nudge = islandNudge.dp,
             manualOffset = islandManualOffset.dp,
-            modifier = Modifier
+            modifier = reportDrawn
                 .wrapContentSize()
                 .then(dragModifier)
         ) {
@@ -318,11 +484,14 @@ internal fun FloatingGlucoseOverlay(
                 order = layoutOrder,
                 mode = if (isVerticalIsland) FloatingOverlayMode.ISLAND_COLUMN else FloatingOverlayMode.ISLAND_ROW,
                 gap = if (cutoutData.anchor != null) maxOf(finalGap, cutoutSize) else finalGap,
-                style = style,
+                style = pillStyle,
                 content = content,
                 modifier = pillModifier,
                 stackLimit = cutoutData.barHeight.takeIf { cutoutEdge == CutoutEdge.TOP && it > 0.dp } ?: Dp.Unspecified,
                 anchor = cutoutData.anchor,
+                secondaryTextColor = secondaryValueColor,
+                backgroundModifier = Modifier.clip(style.shape).indication(overlayInteractionSource, overlayIndication),
+                arrowDecorator = arrowDecorator,
             )
         }
     } else {
@@ -330,12 +499,20 @@ internal fun FloatingGlucoseOverlay(
             order = layoutOrder,
             mode = FloatingOverlayMode.PILL,
             gap = 0.dp,
-            style = style,
+            style = pillStyle,
             content = content,
-            modifier = Modifier
+            modifier = reportDrawn
                 .wrapContentSize()
                 .then(dragModifier)
-                .then(pillModifier),
+                .clip(style.shape)
+                .combinedClickable(
+                    interactionSource = overlayInteractionSource,
+                    indication = overlayIndication,
+                    // No long press: holding the free pill is how a drag starts.
+                    onClick = onPillTap,
+                ),
+            secondaryTextColor = secondaryValueColor,
+            arrowDecorator = arrowDecorator,
         )
     }
 }
@@ -460,6 +637,9 @@ internal fun FloatingOverlayBody(
     modifier: Modifier = Modifier,
     stackLimit: Dp = Dp.Unspecified,
     anchor: FloatingIsland.CutoutAnchor? = null,
+    secondaryTextColor: Color = style.textColor.copy(alpha = 0.7f),
+    backgroundModifier: Modifier = Modifier,
+    arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)? = null,
 ) {
     val fontSize = style.fontSize
     val inlineSpacing = (fontSize * 0.35f).coerceIn(4f, 10f).dp
@@ -494,19 +674,23 @@ internal fun FloatingOverlayBody(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(sideIslandSplitPadding)
             ) {
-                blocks(items).forEach { FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing) }
+                blocks(items).forEach {
+                    FloatingLayoutBlockContent(it, stacked = true, style, content, Dp.Unspecified, inlineSpacing, secondaryTextColor, arrowDecorator)
+                }
             }
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(inlineSpacing)
             ) {
-                blocks(items).forEach { FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing) }
+                blocks(items).forEach {
+                    FloatingLayoutBlockContent(it, stacked = false, style, content, rowStackLimit, inlineSpacing, secondaryTextColor, arrowDecorator)
+                }
             }
         }
     }
     val background: @Composable () -> Unit = {
-        Surface(color = style.background, shape = style.shape, modifier = Modifier.fillMaxSize()) {}
+        Surface(color = style.background, shape = style.shape, modifier = Modifier.fillMaxSize().then(backgroundModifier)) {}
     }
 
     when (mode) {
@@ -579,6 +763,8 @@ private fun FloatingLayoutBlockContent(
     content: FloatingOverlayContent,
     stackLimit: Dp,
     inlineSpacing: Dp,
+    secondaryColor: Color,
+    arrowDecorator: (@Composable (@Composable () -> Unit) -> Unit)?,
 ) {
     val fontSize = style.fontSize
     val secondaryFontSize = if (stacked) fontSize * 0.58f else fontSize * 0.7f
@@ -595,7 +781,6 @@ private fun FloatingLayoutBlockContent(
             textAlign = align
         )
     }
-    val secondaryColor = style.textColor.copy(alpha = 0.7f)
     val secondaryReading: @Composable (String, TextAlign) -> Unit = { value, align ->
         val peerTrend = content.trend.takeIf { content.trendForSecondary }
         if (peerTrend == null) {
@@ -668,13 +853,16 @@ private fun FloatingLayoutBlockContent(
             }
             is FloatingLayoutBlock.Arrow -> content.trend?.let { trend ->
                 val arrowSize = if (stacked) (fontSize * 0.78f).coerceIn(10f, 34f) else (fontSize * 0.9f).coerceIn(12f, 42f)
-                TrendIndicator(
-                    trendResult = trend,
-                    modifier = Modifier.size(arrowSize.dp),
-                    color = style.textColor,
-                    outlineColor = style.arrowOutlineColor,
-                    shadowColor = style.arrowShadowColor
-                )
+                val arrow: @Composable () -> Unit = {
+                    TrendIndicator(
+                        trendResult = trend,
+                        modifier = Modifier.size(arrowSize.dp),
+                        color = style.textColor,
+                        outlineColor = style.arrowOutlineColor,
+                        shadowColor = style.arrowShadowColor
+                    )
+                }
+                if (arrowDecorator != null) arrowDecorator(arrow) else arrow()
             }
             FloatingLayoutBlock.Delta -> Unit
         }
@@ -720,6 +908,83 @@ private fun DeltaBeneath(
                 top?.place((width - mainWidth) / 2, 0)
                 bottom?.place((width - deltaWidth) / 2, mainHeight)
             }
+        }
+    }
+}
+
+/**
+ * What the glucose notification shows, for the reading on the pill: its time
+ * and age, the Δ, the chart and the IOB/COB line (when the notification shows
+ * one). Tapping it opens the app. Its background is [backgroundOpacity] opaque.
+ * While open it follows the pill's reading, its age on the pill's freshness clock,
+ * and a stale reading is dimmed as on the pill; see FloatingDetailsCardState.
+ */
+@Composable
+fun FloatingDetailsCard(
+    readingFlow: StateFlow<FloatingPillReading>,
+    freshnessNowFlow: StateFlow<Long>,
+    isDark: Boolean,
+    onOpenApp: () -> Unit,
+    backgroundOpacity: Float = FloatingSettingsRepository.DEFAULT_DETAILS_OPACITY,
+) {
+    val reading by readingFlow.collectAsState()
+    val freshnessNow by freshnessNowFlow.collectAsState()
+    val viewData = remember(reading.snapshot, reading.point, reading.sensorId) {
+        Pair(floatingViewMode(reading.snapshot, reading.sensorId), Natives.getunit())
+    }
+    val state = FloatingDetailsCardState.of(reading, viewData.second == 1, viewData.first, freshnessNow) ?: return
+    val request = state.request
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val cardWidth = FloatingDetailsCardWidth
+    val chartHeight = 110.dp
+    val chartWidthPx = with(density) { (cardWidth - 24.dp).roundToPx() }
+    val chartHeightPx = with(density) { chartHeight.roundToPx() }
+    // Reloaded for each new reading; the last one stays shown until the next is drawn.
+    val details by produceState<tk.glucodata.FloatingDetailsSource.Details?>(null, request, isDark) {
+        value = withContext(Dispatchers.IO) {
+            tk.glucodata.FloatingDetailsSource.load(
+                context, request.sensorId, request.isMmol, request.viewMode, request.shownAt,
+                chartWidthPx, chartHeightPx, isDark, request.displayGlucose,
+            )
+        }
+    }
+    val background = (if (isDark) FloatingDetailsPalette.darkSurface else FloatingDetailsPalette.lightSurface).copy(alpha = backgroundOpacity)
+    val textColor = if (isDark) Color.White else FloatingDetailsPalette.lightInk
+    val time = remember(state.readingTime) {
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(state.readingTime))
+    }
+    val header = buildList {
+        add(time)
+        add(context.getString(tk.glucodata.R.string.minutes_short_format, state.ageMinutes.toInt()))
+        details?.delta?.takeIf { it.isNotEmpty() }?.let { add("Δ $it") }
+    }.joinToString(" · ")
+    val headerAlpha = FloatingStaleValue.alpha(hasValue = true, stale = state.stale)
+
+    Surface(
+        color = background,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .width(cardWidth)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpenApp),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(header, color = textColor.copy(alpha = headerAlpha), fontSize = 14.sp)
+            val chart = details?.chart
+            if (chart != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = chart.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().height(chartHeight),
+                )
+            } else {
+                Spacer(Modifier.fillMaxWidth().height(chartHeight))
+            }
+            details?.iobLine?.let { Text(it, color = textColor.copy(alpha = 0.8f), fontSize = 13.sp) }
         }
     }
 }
@@ -878,36 +1143,51 @@ private const val OVERLAY_FRESHNESS_POLL_MS = 15_000L
  * has gone stale, or null once it has (or there is none) and nothing is left to
  * watch. Capped at [OVERLAY_FRESHNESS_POLL_MS] because coroutine delays run on
  * uptime, which stops during deep sleep: one long wait would wake far too late.
+ * While [ageShown] (the details card is open) a stale reading is still watched, at
+ * that cap, so the age the card shows goes on.
  */
 internal fun nextOverlayFreshnessCheckDelay(
     latestReadingMillis: Long,
     nowMillis: Long,
-    freshnessWindowMillis: Long = Notify.glucosetimeout
+    freshnessWindowMillis: Long = Notify.glucosetimeout,
+    ageShown: Boolean = false,
 ): Long? {
     if (latestReadingMillis <= 0L) return null
     val untilStale = latestReadingMillis + freshnessWindowMillis - nowMillis
-    if (untilStale < 0L) return null
+    if (untilStale < 0L) return if (ageShown) OVERLAY_FRESHNESS_POLL_MS else null
     return (untilStale + 1L).coerceAtMost(OVERLAY_FRESHNESS_POLL_MS)
 }
 
+/** The view mode of [snapshot]'s reading, else [sensorId]'s, else 0. */
+internal fun floatingViewMode(snapshot: CurrentDisplaySource.Snapshot?, sensorId: String?): Int {
+    snapshot?.viewMode?.let { return it }
+    if (sensorId.isNullOrEmpty()) return 0
+    return runCatching {
+        val sensor = Natives.getSensorUiSnapshot(sensorId)
+        if (sensor != null && sensor.size >= 2) sensor[1].toInt() else 0
+    }.getOrDefault(0)
+}
+
 /**
- * The point the overlay may show at [nowMillis]: the latest one while it is within
- * the widget/dashboard freshness window, null (the no-data state) once it is not.
+ * Whether the overlay's reading is current at [nowMillis]: within the widget/dashboard
+ * freshness window, counted from the newer of [latestPoint] and the current value's
+ * [snapshotMillis]. False without a reading. A reading that is not current stays on
+ * the pill, dimmed (FloatingStaleValue), with a late next-reading indicator.
  */
-internal fun overlayDisplayPoint(
+internal fun overlayReadingIsFresh(
     latestPoint: GlucosePoint?,
     snapshotMillis: Long,
     nowMillis: Long,
     freshnessWindowMillis: Long = Notify.glucosetimeout
-): GlucosePoint? {
-    val isFresh = DisplayDataState.resolve(
+): Boolean {
+    if (latestPoint == null) return false
+    return DisplayDataState.resolve(
         sensorPresent = true,
         currentTimestampMillis = snapshotMillis,
-        latestHistoryTimestampMillis = latestPoint?.timestamp ?: 0L,
+        latestHistoryTimestampMillis = latestPoint.timestamp,
         freshnessWindowMillis = freshnessWindowMillis,
         nowMillis = nowMillis
     ).isFresh
-    return latestPoint?.takeIf { isFresh }
 }
 
 internal fun overlayPeerOnlyContent(

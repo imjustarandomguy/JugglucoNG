@@ -3938,4 +3938,16 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Увімкнено для всіх тривог</string>
     <string name="wear_alarms_some_enabled">%1$d з %2$d тривог</string>
     <string name="wear_alarms_phone_settings_desc">Пороги, розклади та ввімкнені тривоги</string>
+    <string name="floating_tap_details">Подробиці за натисканням</string>
+    <string name="floating_tap_details_desc">Натискання показує графік і подробиці</string>
+    <string name="floating_details_opacity">Непрозорість фону подробиць</string>
+    <string name="floating_next_reading">Час до наступного значення</string>
+    <string name="floating_next_reading_desc">Кільце навколо стрілки тенденції заповнюється до наступного значення</string>
+    <string name="floating_above_status_bar">Над рядком стану</string>
+    <string name="floating_above_status_bar_desc">Можна натискати й над рядком стану</string>
+    <string name="floating_accessibility_service_off">Увімкніть «%1$s» у налаштуваннях спеціальних можливостей</string>
+    <string name="floating_accessibility_service_label">Glucy плаваюча глюкоза</string>
+    <string name="floating_accessibility_service_desc">Дає натискати плаваючу глюкозу над рядком стану. Не читає екран.</string>
+    <string name="floating_restricted_settings_hint">Якщо Android пише «Обмежене налаштування»: у відомостях про додаток натисніть ⋮ → Дозволити обмежені налаштування, потім увімкніть службу.</string>
+    <string name="floating_open_app_info">Про додаток</string>
 </resources>
