@@ -129,4 +129,29 @@ class DexcomSensorHealthTests {
         assertEquals(100, report.capture24hPercent)
         assertEquals(0, report.gapCount24h)
     }
+
+    @Test
+    fun singleMissedSlotNeverRoundsUpTo100PercentFor24hOrLifetime() {
+        val sensorStart = now - 5 * 24 * hour - 30 * minute
+        val postWarmup = sensorStart + 30 * minute
+        val totalSlots = 5 * 288 // 1,440 slots across 5 full days
+        // Miss exactly 1 slot inside the last 24h: 287/288 (99.65%) and 1439/1440 (99.93%)
+        val samples = (1..totalSlots)
+            .filter { it != totalSlots - 10 }
+            .map { i -> Sample(postWarmup + i * 5 * minute, 115f) }
+
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = samples,
+            sensorStartMs = sensorStart,
+            sensorEndMs = sensorStart + 10 * 24 * hour + 12 * hour,
+            nowMs = now,
+            sensorErrors24h = 0,
+            isMmol = true,
+        )
+
+        assertEquals(Verdict.HEALTHY, report.verdict)
+        assertEquals(99, report.capture24hPercent)
+        assertEquals(99, report.captureLifetimePercent)
+        assertEquals(1, report.gapCount24h)
+    }
 }
