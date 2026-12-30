@@ -326,6 +326,11 @@ class JournalRepository {
                 tk.glucodata.OutboundApiJournalSnapshot.journalChanged()
             }
         }
+        if (existing == null && entity.entryType == JournalEntryType.INSULIN.storageValue) {
+            tk.glucodata.Applic.app?.let { app ->
+                tk.glucodata.journal.InsulinReminders.onInsulinEntryWritten(app, entity.insulinPresetId)
+            }
+        }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
