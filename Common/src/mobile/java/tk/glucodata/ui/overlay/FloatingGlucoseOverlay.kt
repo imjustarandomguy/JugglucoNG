@@ -936,6 +936,7 @@ fun FloatingDetailsCard(
     val freshnessNow by freshnessNowFlow.collectAsState()
     val journalRevision by tk.glucodata.JournalSnapshotAccess.revisionFlow.collectAsState()
     val forecastJournalReady by tk.glucodata.JournalSnapshotAccess.forecastJournalReady.collectAsState()
+    val activePreBolus by tk.glucodata.journal.PreBolusTimer.activeTimer.collectAsState()
     val viewData = remember(reading.snapshot, reading.point, reading.sensorId) {
         Pair(floatingViewMode(reading.snapshot, reading.sensorId), Natives.getunit())
     }
@@ -976,6 +977,7 @@ fun FloatingDetailsCard(
     val lastRapidElapsed = lastRapid?.let {
         tk.glucodata.FloatingDetailsJournalSummary.formatElapsed(context, freshnessNow - it.timestamp)
     }
+    val preBolusRemainingMs = activePreBolus?.remainingMillis(freshnessNow)?.takeIf { it > 0L }
 
     Surface(
         color = background,
@@ -1000,10 +1002,41 @@ fun FloatingDetailsCard(
             } else {
                 Spacer(Modifier.fillMaxWidth().height(chartHeight))
             }
-            if (iobLine != null || (lastRapid != null && lastRapidElapsed != null)) {
+            if (iobLine != null || (lastRapid != null && lastRapidElapsed != null) || (activePreBolus != null && preBolusRemainingMs != null)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     iobLine?.let {
                         Text(it, color = textColor.copy(alpha = 0.8f), fontSize = 13.sp, style = tabularStyle)
+                    }
+                    if (activePreBolus != null && preBolusRemainingMs != null) {
+                        val timer = activePreBolus!!
+                        val remainMins = tk.glucodata.journal.PreBolusTimerPolicy.remainingWholeMinutes(preBolusRemainingMs)
+                        val remainText = context.getString(tk.glucodata.R.string.minutes_short_format, remainMins)
+                        val doseLabel = "${tk.glucodata.journal.PreBolusTimerPolicy.formatCompactUnits(timer.doseUnits)}${context.getString(tk.glucodata.R.string.unit_insulin_short)}" +
+                            timer.presetName.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+                        val countdownText = context.getString(
+                            tk.glucodata.R.string.pre_bolus_floating_countdown,
+                            remainText,
+                            doseLabel,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(timer.accentColorArgb)),
+                            )
+                            Text(
+                                text = countdownText,
+                                color = textColor,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = tabularStyle,
+                            )
+                        }
                     }
                     if (lastRapid != null && lastRapidElapsed != null) {
                         val doseTime = remember(lastRapid.timestamp) {
