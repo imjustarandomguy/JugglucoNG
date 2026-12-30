@@ -3931,4 +3931,20 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="status_bar_icon_colored_desc">Durum çubuğundaki değeri aralık rengiyle çizer</string>
     <string name="floating_details_hours_ago">%1$d sa önce</string>
     <string name="floating_details_hours_minutes_ago">%1$d sa %2$d dk önce</string>
+    <string name="pre_bolus_timer_label">Yemek öncesi zamanlayıcı</string>
+    <string name="pre_bolus_timer_off">Kapalı</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$ddk</string>
+    <string name="pre_bolus_channel_progress">Yemek öncesi geri sayım</string>
+    <string name="pre_bolus_channel_progress_desc">Hızlı etkili insülinden sonra yemek beklerken canlı geri sayım</string>
+    <string name="pre_bolus_channel_ready">Yemek zamanı</string>
+    <string name="pre_bolus_channel_ready_desc">Bekleme bittiğinde veya glikoz erken düştüğünde uyarır</string>
+    <string name="pre_bolus_notification_title">Ön bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Yemek bekleniyor — glikoz izleniyor</string>
+    <string name="pre_bolus_action_extend_5m">+5 dk</string>
+    <string name="pre_bolus_ready_title">Yemek zamanı</string>
+    <string name="pre_bolus_ready_body">%1$d dk bekleme tamamlandı (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Yemek zamanı (erken)</string>
+    <string name="pre_bolus_eat_early_floor">Glikoz %1$s — beklemeden şimdi yiyin</string>
+    <string name="pre_bolus_eat_early_dropping">Glikoz hızlı düşüyor (%1$s) — şimdi yiyin</string>
+    <string name="pre_bolus_floating_countdown">%1$s sonra yemek · %2$s</string>
 </resources>

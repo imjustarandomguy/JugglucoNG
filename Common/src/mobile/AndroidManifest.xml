@@ -353,6 +353,11 @@
             android:enabled="true"
             android:exported="false" />
 
+        <receiver
+            android:name=".journal.PreBolusTimerReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
     </application>
 
 </manifest>

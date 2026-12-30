@@ -4172,4 +4172,20 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="status_bar_icon_colored_desc">Dibuja el valor de la barra de estado en el color de su rango</string>
     <string name="floating_details_hours_ago">hace %1$d h</string>
     <string name="floating_details_hours_minutes_ago">hace %1$d h %2$d min</string>
+    <string name="pre_bolus_timer_label">Temporizador pre-bolo</string>
+    <string name="pre_bolus_timer_off">No</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Cuenta atrás pre-bolo</string>
+    <string name="pre_bolus_channel_progress_desc">Cuenta atrás mientras esperas para comer tras insulina rápida</string>
+    <string name="pre_bolus_channel_ready">Pre-bolo completado</string>
+    <string name="pre_bolus_channel_ready_desc">Avisa al terminar la espera o si la glucosa baja antes</string>
+    <string name="pre_bolus_notification_title">Pre-bolo · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Esperando para comer — vigilando glucosa</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Hora de comer</string>
+    <string name="pre_bolus_ready_body">Espera de %1$d min completada (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Hora de comer (antes)</string>
+    <string name="pre_bolus_eat_early_floor">Glucosa en %1$s — come ahora sin esperar</string>
+    <string name="pre_bolus_eat_early_dropping">Glucosa bajando rápido (%1$s) — come ahora</string>
+    <string name="pre_bolus_floating_countdown">Comer en %1$s · %2$s</string>
 </resources>

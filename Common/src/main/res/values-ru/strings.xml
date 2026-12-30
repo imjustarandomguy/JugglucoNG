@@ -4035,4 +4035,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="status_bar_icon_colored_desc">Рисует значение в строке состояния цветом диапазона</string>
     <string name="floating_details_hours_ago">%1$d ч назад</string>
     <string name="floating_details_hours_minutes_ago">%1$d ч %2$d мин назад</string>
+    <string name="pre_bolus_timer_label">Таймер паузы перед едой</string>
+    <string name="pre_bolus_timer_off">Выкл</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$d м</string>
+    <string name="pre_bolus_channel_progress">Обратный отсчёт перед едой</string>
+    <string name="pre_bolus_channel_progress_desc">Обратный отсчёт ожидания еды после короткого инсулина</string>
+    <string name="pre_bolus_channel_ready">Пора есть</string>
+    <string name="pre_bolus_channel_ready_desc">Уведомление по окончании паузы или при раннем снижении глюкозы</string>
+    <string name="pre_bolus_notification_title">Пауза · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Ожидание еды — слежу за глюкозой</string>
+    <string name="pre_bolus_action_extend_5m">+5 мин</string>
+    <string name="pre_bolus_ready_title">Пора есть</string>
+    <string name="pre_bolus_ready_body">Пауза %1$d мин завершена (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Пора есть (раньше)</string>
+    <string name="pre_bolus_eat_early_floor">Глюкоза %1$s — можно есть сейчас</string>
+    <string name="pre_bolus_eat_early_dropping">Глюкоза быстро падает (%1$s) — поешьте сейчас</string>
+    <string name="pre_bolus_floating_countdown">Еда через %1$s · %2$s</string>
 </resources>

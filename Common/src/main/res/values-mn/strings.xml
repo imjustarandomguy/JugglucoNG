@@ -4005,4 +4005,20 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="status_bar_icon_colored_desc">Төлөвийн мөр дэх утгыг хязгаарын өнгөөр зурна</string>
     <string name="floating_details_hours_ago">%1$d цагийн өмнө</string>
     <string name="floating_details_hours_minutes_ago">%1$d ц %2$d минутын өмнө</string>
+    <string name="pre_bolus_timer_label">Хоолны өмнөх цаг</string>
+    <string name="pre_bolus_timer_off">Унтраах</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dм</string>
+    <string name="pre_bolus_channel_progress">Хоолны өмнөх тоолол</string>
+    <string name="pre_bolus_channel_progress_desc">Түргэн инсулины дараа хоол хүлээх тоолуур</string>
+    <string name="pre_bolus_channel_ready">Хооллох цаг</string>
+    <string name="pre_bolus_channel_ready_desc">Хугацаа дуусах эсвэл сахар эрт буухад мэдэгдэнэ</string>
+    <string name="pre_bolus_notification_title">Урьдчилсан · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Хоол хүлээж байна — сахар хянаж байна</string>
+    <string name="pre_bolus_action_extend_5m">+5 мин</string>
+    <string name="pre_bolus_ready_title">Хооллох цаг боллоо</string>
+    <string name="pre_bolus_ready_body">%1$d мин хүлээлт дууслаа (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Эрт хооллох цаг</string>
+    <string name="pre_bolus_eat_early_floor">Сахар %1$s байна — одоо хооллоно уу</string>
+    <string name="pre_bolus_eat_early_dropping">Сахар хурдан бууж байна (%1$s) — одоо хооллоно уу</string>
+    <string name="pre_bolus_floating_countdown">%1$s дараа иднэ · %2$s</string>
 </resources>

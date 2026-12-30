@@ -38,6 +38,7 @@ public class MobileVariantBootstrap implements VariantBootstrap {
         }
         // The basal reminders' alarms, set again from the presets, and kept so as they change.
         tk.glucodata.journal.InsulinReminders.start(application);
+        tk.glucodata.journal.PreBolusTimer.restoreIfActive(application);
     }
 
     @Override

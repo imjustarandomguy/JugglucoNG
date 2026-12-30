@@ -4061,4 +4061,20 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="status_bar_icon_colored_desc">Vykreslí hodnotu v stavovom riadku vo farbe jej rozsahu</string>
     <string name="floating_details_hours_ago">pred %1$d h</string>
     <string name="floating_details_hours_minutes_ago">pred %1$d h %2$d min</string>
+    <string name="pre_bolus_timer_label">Časovač pred jedlom</string>
+    <string name="pre_bolus_timer_off">Vyp</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$d min</string>
+    <string name="pre_bolus_channel_progress">Odpočet pred jedlom</string>
+    <string name="pre_bolus_channel_progress_desc">Živý odpočet pri čakaní na jedlo po rýchlom inzulíne</string>
+    <string name="pre_bolus_channel_ready">Čas na jedlo</string>
+    <string name="pre_bolus_channel_ready_desc">Upozornenie po skončení čakania alebo skoršom poklese glykémie</string>
+    <string name="pre_bolus_notification_title">Pred jedlom · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Čakanie na jedlo — sledujem glykémiu</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Čas jesť</string>
+    <string name="pre_bolus_ready_body">Čakanie %1$d min dokončené (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Čas jesť (skôr)</string>
+    <string name="pre_bolus_eat_early_floor">Glykémia je %1$s — najedzte sa hneď</string>
+    <string name="pre_bolus_eat_early_dropping">Glykémia rýchlo klesá (%1$s) — najedzte sa hneď</string>
+    <string name="pre_bolus_floating_countdown">Jedlo za %1$s · %2$s</string>
 </resources>

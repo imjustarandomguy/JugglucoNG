@@ -4017,4 +4017,20 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="status_bar_icon_colored_desc">Zeichnet den Wert in der Statusleiste in der Bereichsfarbe</string>
     <string name="floating_details_hours_ago">vor %1$d Std.</string>
     <string name="floating_details_hours_minutes_ago">vor %1$d Std. %2$d Min.</string>
+    <string name="pre_bolus_timer_label">Spritz-Ess-Abstand</string>
+    <string name="pre_bolus_timer_off">Aus</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$d Min</string>
+    <string name="pre_bolus_channel_progress">Pre-Bolus-Countdown</string>
+    <string name="pre_bolus_channel_progress_desc">Laufender Countdown beim Warten auf die Mahlzeit nach Bolusinsulin</string>
+    <string name="pre_bolus_channel_ready">Pre-Bolus beendet</string>
+    <string name="pre_bolus_channel_ready_desc">Benachrichtigt bei Ablauf oder vorzeitigem Glukoseabfall</string>
+    <string name="pre_bolus_notification_title">Pre-Bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Warte aufs Essen — Glukose wird überwacht</string>
+    <string name="pre_bolus_action_extend_5m">+5 Min</string>
+    <string name="pre_bolus_ready_title">Zeit zum Essen</string>
+    <string name="pre_bolus_ready_body">%1$d Min. Spritz-Ess-Abstand beendet (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Zeit zum Essen (früher)</string>
+    <string name="pre_bolus_eat_early_floor">Glukose ist %1$s — jetzt essen statt warten</string>
+    <string name="pre_bolus_eat_early_dropping">Glukose fällt schnell (%1$s) — jetzt essen</string>
+    <string name="pre_bolus_floating_countdown">Essen in %1$s · %2$s</string>
 </resources>

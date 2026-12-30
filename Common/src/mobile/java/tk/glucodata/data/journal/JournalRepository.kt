@@ -385,6 +385,11 @@ class JournalRepository {
                 tk.glucodata.journal.InsulinReminders.onInsulinEntryWritten(app, entity.insulinPresetId)
             }
         }
+        if (existing == null && entity.entryType == JournalEntryType.CARBS.storageValue) {
+            tk.glucodata.Applic.app?.let { app ->
+                tk.glucodata.journal.PreBolusTimer.onCarbsLogged(app)
+            }
+        }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }

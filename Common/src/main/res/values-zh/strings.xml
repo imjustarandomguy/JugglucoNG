@@ -4066,4 +4066,20 @@
     <string name="status_bar_icon_colored_desc">以范围颜色绘制状态栏中的数值</string>
     <string name="floating_details_hours_ago">%1$d 小时前</string>
     <string name="floating_details_hours_minutes_ago">%1$d 小时 %2$d 分钟前</string>
+    <string name="pre_bolus_timer_label">餐前等待计时</string>
+    <string name="pre_bolus_timer_off">关闭</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$d分</string>
+    <string name="pre_bolus_channel_progress">餐前倒计时</string>
+    <string name="pre_bolus_channel_progress_desc">注射速效胰岛素后等待进餐的实时倒计时</string>
+    <string name="pre_bolus_channel_ready">进餐提醒</string>
+    <string name="pre_bolus_channel_ready_desc">等待结束或血糖提前下降时提醒进餐</string>
+    <string name="pre_bolus_notification_title">餐前等待 · %1$s</string>
+    <string name="pre_bolus_notification_waiting">等待进餐 — 正在监测血糖</string>
+    <string name="pre_bolus_action_extend_5m">+5 分钟</string>
+    <string name="pre_bolus_ready_title">可以进餐了</string>
+    <string name="pre_bolus_ready_body">%1$d 分钟餐前等待已完成（%2$s）</string>
+    <string name="pre_bolus_eat_early_title">建议提前进餐</string>
+    <string name="pre_bolus_eat_early_floor">血糖已降至 %1$s — 请立即进餐</string>
+    <string name="pre_bolus_eat_early_dropping">血糖快速下降（%1$s）— 请立即进餐</string>
+    <string name="pre_bolus_floating_countdown">%1$s 后进餐 · %2$s</string>
 </resources>

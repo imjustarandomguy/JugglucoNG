@@ -3895,4 +3895,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="status_bar_icon_colored_desc">Disegna il valore nella barra di stato con il colore del suo intervallo</string>
     <string name="floating_details_hours_ago">%1$d h fa</string>
     <string name="floating_details_hours_minutes_ago">%1$d h %2$d min fa</string>
+    <string name="pre_bolus_timer_label">Timer pre-bolo</string>
+    <string name="pre_bolus_timer_off">Off</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Conto alla rovescia pre-bolo</string>
+    <string name="pre_bolus_channel_progress_desc">Conto alla rovescia in attesa del pasto dopo insulina rapida</string>
+    <string name="pre_bolus_channel_ready">Pre-bolo completato</string>
+    <string name="pre_bolus_channel_ready_desc">Avvisa al termine dell\'attesa o se la glicemia scende prima</string>
+    <string name="pre_bolus_notification_title">Pre-bolo · %1$s</string>
+    <string name="pre_bolus_notification_waiting">In attesa del pasto — controllo glicemia</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Ora di mangiare</string>
+    <string name="pre_bolus_ready_body">Attesa di %1$d min completata (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Ora di mangiare (in anticipo)</string>
+    <string name="pre_bolus_eat_early_floor">Glicemia a %1$s — mangia ora</string>
+    <string name="pre_bolus_eat_early_dropping">Glicemia in calo rapido (%1$s) — mangia ora</string>
+    <string name="pre_bolus_floating_countdown">Mangia tra %1$s · %2$s</string>
 </resources>

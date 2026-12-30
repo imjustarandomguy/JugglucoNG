@@ -1,0 +1,149 @@
+package tk.glucodata.journal
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
+import tk.glucodata.Applic
+import tk.glucodata.journal.PreBolusTimerPolicy.ActivePreBolusTimer
+import tk.glucodata.journal.PreBolusTimerPolicy.Evaluation
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = PreBolusTimerTests.TestApplication::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+class PreBolusTimerTests {
+    class TestApplication : Applic() {
+        override fun onCreate() = Unit
+    }
+
+    private lateinit var app: TestApplication
+    private var previousApp: Applic? = null
+    private val minute = 60_000L
+    private val startMs = 1_797_000_000_000L
+    private val notifications get() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+    private val alarms get() = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+
+    @Before
+    fun setUp() {
+        previousApp = Applic.app
+        app = ApplicationProvider.getApplicationContext()
+        Applic.app = app
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PreBolusTimer.cancel(app)
+    }
+
+    @After
+    fun tearDown() {
+        PreBolusTimer.cancel(app)
+        Applic.app = previousApp
+    }
+
+    @Test
+    fun policyDerivesSafeEatEarlyFloorFromTargetLow() {
+        assertEquals(88f, PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(70f, isMmol = false), 0.1f)
+        assertEquals(90.07f, PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(4.0f, isMmol = true), 0.2f)
+        assertEquals(75f, PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(40f, isMmol = false), 0.1f)
+        assertEquals(110f, PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(120f, isMmol = false), 0.1f)
+        assertEquals(PreBolusTimerPolicy.DEFAULT_EAT_EARLY_FLOOR_MGDL, PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(0f, isMmol = true), 0.1f)
+    }
+
+    @Test
+    fun policyEvaluatesCompletionEarlyFloorDroppingFastAndStaleReadings() {
+        val timer = ActivePreBolusTimer(
+            startedAtMillis = startMs,
+            endsAtMillis = startMs + 15 * minute,
+            durationMinutes = 15,
+            doseUnits = 5f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            eatEarlyFloorMgDl = 90f,
+        )
+
+        // Stable above floor -> keep waiting
+        assertTrue(
+            PreBolusTimerPolicy.evaluate(
+                timer, nowMillis = startMs + 5 * minute, glucoseMgDl = 135f, rateMgDlPerMin = -0.3f, readingTimeMillis = startMs + 5 * minute,
+            ) is Evaluation.Waiting
+        )
+
+        // Below floor -> eat early
+        assertTrue(
+            PreBolusTimerPolicy.evaluate(
+                timer, nowMillis = startMs + 5 * minute, glucoseMgDl = 88f, rateMgDlPerMin = 0f, readingTimeMillis = startMs + 5 * minute,
+            ) is Evaluation.EatEarlyBelowFloor
+        )
+
+        // Dropping fast within buffer above floor -> eat early
+        assertTrue(
+            PreBolusTimerPolicy.evaluate(
+                timer, nowMillis = startMs + 5 * minute, glucoseMgDl = 110f, rateMgDlPerMin = -1.8f, readingTimeMillis = startMs + 5 * minute,
+            ) is Evaluation.EatEarlyDroppingFast
+        )
+
+        // Stale reading from before timer started -> ignore and keep waiting
+        assertTrue(
+            PreBolusTimerPolicy.evaluate(
+                timer, nowMillis = startMs + 5 * minute, glucoseMgDl = 80f, rateMgDlPerMin = -2.0f, readingTimeMillis = startMs - 10 * minute,
+            ) is Evaluation.Waiting
+        )
+
+        // Timer elapsed -> complete
+        assertEquals(
+            Evaluation.Complete,
+            PreBolusTimerPolicy.evaluate(timer, nowMillis = startMs + 15 * minute),
+        )
+    }
+
+    @Test
+    fun startExtendAndCarbsAutoCancelUpdateStateAlarmAndNotifications() {
+        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4.5f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        val active = PreBolusTimer.activeTimer.value
+        assertNotNull(active)
+        assertEquals(startMs + 15 * minute, active!!.endsAtMillis)
+        assertEquals(1, alarms.size)
+        assertEquals(1, notifications.size)
+
+        PreBolusTimer.extend(app, nowMillis = startMs + 2 * minute)
+        assertEquals(startMs + 20 * minute, PreBolusTimer.activeTimer.value!!.endsAtMillis)
+
+        PreBolusTimer.onCarbsLogged(app)
+        assertNull(PreBolusTimer.activeTimer.value)
+        assertTrue(notifications.isEmpty())
+    }
+
+    @Test
+    fun liveEarlyEatReadingCompletesTimerAndPostsHighPriorityAlert() {
+        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        val decision = PreBolusTimer.evaluateLiveReading(
+            context = app,
+            glucoseMgDl = 82f,
+            rateMgDlPerMin = -0.8f,
+            readingTimeMillis = startMs + 4 * minute,
+            nowMillis = startMs + 4 * minute,
+        )
+        assertTrue(decision is Evaluation.EatEarlyBelowFloor)
+        assertNull("timer cleared after early-eat alert", PreBolusTimer.activeTimer.value)
+        assertEquals("ready alert posted and progress dismissed", 1, notifications.size)
+    }
+
+    @Test
+    fun alarmCompletionPostsTimeToEatNotificationAndClearsState() {
+        PreBolusTimer.start(app, durationMinutes = 10, doseUnits = 3f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        PreBolusTimer.handleAction(app, PreBolusTimer.ACTION_COMPLETE)
+        assertNull(PreBolusTimer.activeTimer.value)
+        assertEquals(1, notifications.size)
+    }
+}

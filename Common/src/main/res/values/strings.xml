@@ -4233,4 +4233,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="status_bar_icon_colored_desc">Draw the status bar value in its range color</string>
     <string name="floating_details_hours_ago">%1$dh ago</string>
     <string name="floating_details_hours_minutes_ago">%1$dh %2$dm ago</string>
+    <string name="pre_bolus_timer_label">Pre-bolus timer</string>
+    <string name="pre_bolus_timer_off">Off</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Pre-bolus countdown</string>
+    <string name="pre_bolus_channel_progress_desc">Live countdown while waiting to eat after rapid-acting insulin</string>
+    <string name="pre_bolus_channel_ready">Pre-bolus ready</string>
+    <string name="pre_bolus_channel_ready_desc">Alerts when a pre-bolus wait finishes or glucose drops early</string>
+    <string name="pre_bolus_notification_title">Pre-bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Waiting to eat — watching glucose</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Time to eat</string>
+    <string name="pre_bolus_ready_body">%1$d min pre-bolus complete (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Time to eat (early)</string>
+    <string name="pre_bolus_eat_early_floor">Glucose is %1$s — eat now instead of waiting</string>
+    <string name="pre_bolus_eat_early_dropping">Glucose dropping fast (%1$s) — eat now</string>
+    <string name="pre_bolus_floating_countdown">Eat in %1$s · %2$s</string>
 </resources>

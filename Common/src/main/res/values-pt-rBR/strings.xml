@@ -3959,4 +3959,20 @@
     <string name="status_bar_icon_colored_desc">Desenha o valor na barra de status com a cor da faixa</string>
     <string name="floating_details_hours_ago">há %1$d h</string>
     <string name="floating_details_hours_minutes_ago">há %1$d h %2$d min</string>
+    <string name="pre_bolus_timer_label">Temporizador pré-bolus</string>
+    <string name="pre_bolus_timer_off">Não</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Contagem pré-bolus</string>
+    <string name="pre_bolus_channel_progress_desc">Contagem ao vivo aguardando a refeição após insulina rápida</string>
+    <string name="pre_bolus_channel_ready">Pré-bolus concluído</string>
+    <string name="pre_bolus_channel_ready_desc">Alerta quando a espera termina ou a glicose cai antes</string>
+    <string name="pre_bolus_notification_title">Pré-bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Aguardando refeição — monitorando glicose</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Hora de comer</string>
+    <string name="pre_bolus_ready_body">Espera de %1$d min concluída (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Hora de comer (antes)</string>
+    <string name="pre_bolus_eat_early_floor">Glicose em %1$s — coma agora</string>
+    <string name="pre_bolus_eat_early_dropping">Glicose caindo rápido (%1$s) — coma agora</string>
+    <string name="pre_bolus_floating_countdown">Comer em %1$s · %2$s</string>
 </resources>

@@ -3946,4 +3946,20 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="status_bar_icon_colored_desc">Tekent de waarde in de statusbalk in de kleur van het bereik</string>
     <string name="floating_details_hours_ago">%1$d u geleden</string>
     <string name="floating_details_hours_minutes_ago">%1$d u %2$d min geleden</string>
+    <string name="pre_bolus_timer_label">Pre-bolus timer</string>
+    <string name="pre_bolus_timer_off">Uit</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Pre-bolus aftellen</string>
+    <string name="pre_bolus_channel_progress_desc">Live aftellen tijdens wachten op eten na snelwerkende insuline</string>
+    <string name="pre_bolus_channel_ready">Pre-bolus klaar</string>
+    <string name="pre_bolus_channel_ready_desc">Melding als de wachttijd om is of glucose eerder daalt</string>
+    <string name="pre_bolus_notification_title">Pre-bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Wachten op eten — glucose wordt gevolgd</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Tijd om te eten</string>
+    <string name="pre_bolus_ready_body">Pre-bolus van %1$d min klaar (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Tijd om te eten (eerder)</string>
+    <string name="pre_bolus_eat_early_floor">Glucose is %1$s — eet nu meteen</string>
+    <string name="pre_bolus_eat_early_dropping">Glucose daalt snel (%1$s) — eet nu</string>
+    <string name="pre_bolus_floating_countdown">Eten over %1$s · %2$s</string>
 </resources>

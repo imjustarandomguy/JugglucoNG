@@ -3965,4 +3965,20 @@
     <string name="status_bar_icon_colored_desc">Rysuje wartość na pasku stanu w kolorze zakresu</string>
     <string name="floating_details_hours_ago">%1$d godz. temu</string>
     <string name="floating_details_hours_minutes_ago">%1$d godz. %2$d min temu</string>
+    <string name="pre_bolus_timer_label">Minutnik przed posiłkiem</string>
+    <string name="pre_bolus_timer_off">Wył.</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Odliczanie przed posiłkiem</string>
+    <string name="pre_bolus_channel_progress_desc">Odliczanie czasu do posiłku po insulinie doposiłkowej</string>
+    <string name="pre_bolus_channel_ready">Czas na posiłek</string>
+    <string name="pre_bolus_channel_ready_desc">Powiadomienie po zakończeniu odliczania lub wcześniejszym spadku glukozy</string>
+    <string name="pre_bolus_notification_title">Przed posiłkiem · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Czekam na posiłek — obserwuję glukozę</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Czas na posiłek</string>
+    <string name="pre_bolus_ready_body">Odczekano %1$d min (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Czas na posiłek (wcześniej)</string>
+    <string name="pre_bolus_eat_early_floor">Glukoza %1$s — zjedz teraz</string>
+    <string name="pre_bolus_eat_early_dropping">Glukoza szybko spada (%1$s) — zjedz teraz</string>
+    <string name="pre_bolus_floating_countdown">Posiłek za %1$s · %2$s</string>
 </resources>
