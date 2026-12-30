@@ -1,6 +1,7 @@
 # The topic branches in personal, in merge order (sync-upstream.sh reads this).
 # <branch> [parent=<branch it is stacked on>] [hub]
 #   parent  rebased with --onto the parent's new tip (default: main)
+fix/dexcom-g7-link
 feat/floating-glucose
 feat/glucose-display
 fix/nightscout
