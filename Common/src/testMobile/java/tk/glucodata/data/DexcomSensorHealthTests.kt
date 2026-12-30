@@ -27,7 +27,7 @@ class DexcomSensorHealthTests {
         val report = DexcomSensorHealthAnalyzer.analyze(
             samples = samples,
             sensorStartMs = sensorStart,
-            officialEndMs = sensorStart + 10 * 24 * hour,
+            sensorEndMs = sensorStart + 10 * 24 * hour + 12 * hour,
             nowMs = now,
             sensorErrors24h = 0,
             isMmol = true,
@@ -52,7 +52,7 @@ class DexcomSensorHealthTests {
         val report = DexcomSensorHealthAnalyzer.analyze(
             samples = samples,
             sensorStartMs = sensorStart,
-            officialEndMs = 0L,
+            sensorEndMs = 0L,
             nowMs = now,
             sensorErrors24h = 0,
             isMmol = false,
@@ -79,7 +79,7 @@ class DexcomSensorHealthTests {
         val report = DexcomSensorHealthAnalyzer.analyze(
             samples = samples,
             sensorStartMs = sensorStart,
-            officialEndMs = 0L,
+            sensorEndMs = 0L,
             nowMs = now,
             sensorErrors24h = 9,
             isMmol = true,
@@ -97,7 +97,7 @@ class DexcomSensorHealthTests {
         val report = DexcomSensorHealthAnalyzer.analyze(
             samples = emptyList(),
             sensorStartMs = sensorStart,
-            officialEndMs = 0L,
+            sensorEndMs = 0L,
             nowMs = now,
             sensorErrors24h = 0,
             isMmol = true,
@@ -106,5 +106,27 @@ class DexcomSensorHealthTests {
         assertEquals(Verdict.COLLECTING, report.verdict)
         assertNull(report.capture24hPercent)
         assertEquals(JitterLevel.UNKNOWN, report.jitterLevel)
+    }
+
+    @Test
+    fun fifteenDaySensor62MinuteWarmupAndShortPostWarmupWindowStayHealthy() {
+        val warmupMs = 62 * minute
+        val sensorStart = now - 92 * minute // 30 minutes past 62-min warmup = 6 expected slots
+        val postWarmup = sensorStart + warmupMs
+        val samples = (1..6).map { i -> Sample(postWarmup + i * 5 * minute, 115f) }
+
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = samples,
+            sensorStartMs = sensorStart,
+            sensorEndMs = sensorStart + 15 * 24 * hour + 12 * hour,
+            nowMs = now,
+            sensorErrors24h = 0,
+            isMmol = true,
+            warmupDurationMs = warmupMs,
+        )
+
+        assertEquals(Verdict.HEALTHY, report.verdict)
+        assertEquals(100, report.capture24hPercent)
+        assertEquals(0, report.gapCount24h)
     }
 }
