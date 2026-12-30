@@ -3908,4 +3908,6 @@
     <string name="floating_accessibility_service_desc">Permite tocar na glicose flutuante sobre a barra de status. Não lê a tela.</string>
     <string name="floating_restricted_settings_hint">Se o Android mostrar “Configuração restrita”: em Informações do app, toque em ⋮ → Permitir configurações restritas e depois ative o serviço.</string>
     <string name="floating_open_app_info">Informações do app</string>
+    <string name="status_bar_icon_colored_title">Ícone colorido na barra de status</string>
+    <string name="status_bar_icon_colored_desc">Desenha o valor na barra de status com a cor da faixa</string>
 </resources>

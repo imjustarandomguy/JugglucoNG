@@ -4010,4 +4010,6 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="floating_accessibility_service_desc">Umožňuje klepnúť na plávajúcu glukózu nad stavovým riadkom. Nečíta obrazovku.</string>
     <string name="floating_restricted_settings_hint">Ak Android hlási „Obmedzené nastavenie“: v časti Informácie o aplikácii klepnite na ⋮ → Povoliť obmedzené nastavenia a potom službu zapnite.</string>
     <string name="floating_open_app_info">Informácie o aplikácii</string>
+    <string name="status_bar_icon_colored_title">Farebná ikona v stavovom riadku</string>
+    <string name="status_bar_icon_colored_desc">Vykreslí hodnotu v stavovom riadku vo farbe jej rozsahu</string>
 </resources>

@@ -114,13 +114,13 @@ import tk.glucodata.chart.UncertaintyBands
 import tk.glucodata.data.prediction.GlucosePredictionPoint
 import tk.glucodata.data.prediction.WearForecastAnchor
 import tk.glucodata.GlucoseRangeColors
+import tk.glucodata.GlucoseRanges
 import tk.glucodata.ui.WearTracePalette
 import tk.glucodata.ui.wearTracePalette
 import tk.glucodata.ui.chartCursorTraceColor
 import tk.glucodata.ui.chartCursorFace
 import tk.glucodata.ui.drawChartCursorGlyph
 import tk.glucodata.GlucoseValuePlausibility
-import tk.glucodata.Natives
 import tk.glucodata.R
 import tk.glucodata.SensorOwnershipRuntime
 import tk.glucodata.UiRefreshBus
@@ -184,15 +184,10 @@ internal data class WearChartData(
     val peers: List<WearPeerSeries> = emptyList(),
 )
 
+// The phone's ranges, so the chart bands match the phone's and the readouts'.
 private fun thresholds(isMmol: Boolean): ChartThresholds {
-    fun nativeOrDefault(value: () -> Float, fallback: Float) =
-        runCatching(value).getOrNull()?.takeIf { it.isFinite() && it > 0f } ?: fallback
-    return ChartThresholds(
-        nativeOrDefault(Natives::targetlow, GlucoseRangeColors.defaultLow(isMmol)),
-        nativeOrDefault(Natives::targethigh, GlucoseRangeColors.defaultHigh(isMmol)),
-        nativeOrDefault(Natives::alarmverylow, GlucoseRangeColors.defaultVeryLow(isMmol)),
-        nativeOrDefault(Natives::alarmveryhigh, GlucoseRangeColors.defaultVeryHigh(isMmol)),
-    )
+    val ranges = GlucoseRanges.current(isMmol).orDefaults()
+    return ChartThresholds(ranges.targetLow, ranges.targetHigh, ranges.veryLow, ranges.veryHigh)
 }
 
 /**
