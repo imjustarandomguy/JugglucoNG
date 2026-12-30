@@ -109,7 +109,7 @@ class PreBolusTimerTests {
 
     @Test
     fun startExtendAndCarbsAutoCancelUpdateStateAlarmAndNotifications() {
-        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4.5f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4.5f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), doseTimestampMillis = startMs, nowMillis = startMs)
         val active = PreBolusTimer.activeTimer.value
         assertNotNull(active)
         assertEquals(startMs + 15 * minute, active!!.endsAtMillis)
@@ -119,14 +119,19 @@ class PreBolusTimerTests {
         PreBolusTimer.extend(app, nowMillis = startMs + 2 * minute)
         assertEquals(startMs + 20 * minute, PreBolusTimer.activeTimer.value!!.endsAtMillis)
 
-        PreBolusTimer.onCarbsLogged(app)
+        // Historical carbs from an hour ago must NOT cancel an active timer.
+        PreBolusTimer.onCarbsLogged(app, carbTimestampMillis = startMs - 60 * minute)
+        assertNotNull("backdated carbs must not cancel active timer", PreBolusTimer.activeTimer.value)
+
+        // Carbs logged for the current meal DO cancel the timer.
+        PreBolusTimer.onCarbsLogged(app, carbTimestampMillis = startMs + 5 * minute)
         assertNull(PreBolusTimer.activeTimer.value)
         assertTrue(notifications.isEmpty())
     }
 
     @Test
     fun liveEarlyEatReadingCompletesTimerAndPostsHighPriorityAlert() {
-        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        PreBolusTimer.start(app, durationMinutes = 15, doseUnits = 4f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), doseTimestampMillis = startMs, nowMillis = startMs)
         val decision = PreBolusTimer.evaluateLiveReading(
             context = app,
             glucoseMgDl = 82f,
@@ -140,10 +145,64 @@ class PreBolusTimerTests {
     }
 
     @Test
+    fun backdatedBolusAnchorsTimerToInjectionTime() {
+        val injectedAt = startMs - 8 * minute
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 15,
+            doseUnits = 4f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = injectedAt,
+            nowMillis = startMs,
+        )
+        val active = PreBolusTimer.activeTimer.value
+        assertNotNull(active)
+        assertEquals(injectedAt + 15 * minute, active!!.endsAtMillis)
+        assertEquals(7 * minute, active.remainingMillis(startMs))
+    }
+
+    @Test
+    fun coldStartRestoreDeliversRecentlyExpiredAlertIdempotently() {
+        PreBolusTimer.start(app, durationMinutes = 10, doseUnits = 3f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), doseTimestampMillis = startMs, nowMillis = startMs)
+        PreBolusTimer.restoreIfActive(app, nowMillis = startMs + 10 * minute + 2_000L)
+        assertNull(PreBolusTimer.activeTimer.value)
+        assertEquals("Time to eat alert posted on cold-start expiry", 1, notifications.size)
+        PreBolusTimer.handleAction(app, PreBolusTimer.ACTION_COMPLETE)
+        assertEquals(1, notifications.size)
+    }
+
+    @Test
     fun alarmCompletionPostsTimeToEatNotificationAndClearsState() {
-        PreBolusTimer.start(app, durationMinutes = 10, doseUnits = 3f, presetName = "Admelog", accentColorArgb = 0xFFF06292.toInt(), nowMillis = startMs)
+        val now = System.currentTimeMillis()
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 10,
+            doseUnits = 3f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = now - 10 * minute + 1_000L,
+            nowMillis = now,
+        )
         PreBolusTimer.handleAction(app, PreBolusTimer.ACTION_COMPLETE)
         assertNull(PreBolusTimer.activeTimer.value)
         assertEquals(1, notifications.size)
+    }
+
+    @Test
+    fun earlyAlarmAfterExtendRearmsInsteadOfAlertingEarly() {
+        val now = System.currentTimeMillis()
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 10,
+            doseUnits = 3f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = now,
+            nowMillis = now,
+        )
+        PreBolusTimer.extend(app, nowMillis = now)
+        PreBolusTimer.handleAction(app, PreBolusTimer.ACTION_COMPLETE)
+        assertNotNull("extended timer must remain active", PreBolusTimer.activeTimer.value)
     }
 }
