@@ -1025,6 +1025,7 @@ fun NightscoutSettingsScreen(navController: NavController) {
                         onClick = {
                             persistSettings()
                             Natives.resetuploader()
+                            NightPost.clearSensorStartUploadCache()
                             refreshStatus()
                             Toast.makeText(context, context.getString(R.string.resend_triggered), Toast.LENGTH_SHORT).show()
                         },
