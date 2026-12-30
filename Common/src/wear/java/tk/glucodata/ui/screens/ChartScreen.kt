@@ -43,13 +43,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+<<<<<<< HEAD
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+=======
+import androidx.compose.ui.graphics.drawscope.Fill
+>>>>>>> 2ed62a04a (Charts: the dots option on the notification, widget and watch charts)
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -106,6 +111,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.launch
 import tk.glucodata.Applic
 import tk.glucodata.CalibrationAccess
+import tk.glucodata.ChartReadingDots
 import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.GlucosePoint
 import tk.glucodata.GlucoseChartGap
@@ -378,6 +384,10 @@ internal fun InteractiveWearChartPanel(
     var selected by remember { mutableStateOf<GlucosePoint?>(null) }
     val requester = remember { FocusRequester() }
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    // The phone's setting. Applying what the phone sent bumps the revision, so a change
+    // shows without waiting for the next reading.
+    val refreshRevision by UiRefreshBus.revision.collectAsStateWithLifecycle()
+    val dotScale = remember(context, refreshRevision) { ChartReadingDots.scale(context) }
 
     fun resetViewport(nextData: WearChartData = data) {
         viewportStart = nextData.start
@@ -504,6 +514,7 @@ internal fun InteractiveWearChartPanel(
                 rawColor = labelColor.copy(alpha = 0.52f),
                 primaryRaw = primaryRaw,
                 showSecondary = showSecondary,
+                dotScale = dotScale,
                 peerNeutralColor = labelColor,
                 targetColor = targetColor,
                 gridColor = gridColor,
@@ -958,6 +969,8 @@ internal fun WearChart(
     rawColor: Color = Color.Transparent,
     primaryRaw: Boolean = false,
     showSecondary: Boolean = false,
+    /** Readings as dots, as [ChartReadingDots.scale] gives it; 0 joins them by a line. */
+    dotScale: Float = 0f,
     /** What peer colours are toned down toward, as the phone tones its peers. */
     peerNeutralColor: Color = Color.Gray,
     targetColor: Color,
@@ -1170,8 +1183,12 @@ internal fun WearChart(
             // each measured lane and forecast. Missing raw points must break
             // the same segments as the path, not join independent traces.
             val traceObstacles = if (markerAnchors.isNotEmpty()) ArrayList<JournalTraceSegment>() else null
+            val primaryWidth = 2.6.dp.toPx()
+            val secondaryWidth = 1.35.dp.toPx()
+            val peerWidth = 1.8.dp.toPx()
+            fun curveStyle(lineWidth: Float) = if (dotScale > 0f) Fill else Stroke(lineWidth)
 
-            fun buildCurve(raw: Boolean, series: List<GlucosePoint> = viewportPoints): Path {
+            fun buildCurve(raw: Boolean, lineWidth: Float, series: List<GlucosePoint> = viewportPoints): Path {
                 val curve = Path()
                 var previous: Offset? = null
                 series.forEach { point ->
@@ -1181,7 +1198,9 @@ internal fun WearChart(
                     } else {
                         val current = Offset(x(point.timestamp), y(value))
                         val last = previous
-                        if (last == null) {
+                        if (dotScale > 0f) {
+                            curve.addOval(Rect(current, lineWidth * dotScale / 2f))
+                        } else if (last == null) {
                             curve.moveTo(current.x, current.y)
                         } else {
                             val controlX = (last.x + current.x) / 2f
@@ -1194,8 +1213,8 @@ internal fun WearChart(
                 return curve
             }
 
-            val curve = buildCurve(primaryRaw)
-            val secondaryCurve = if (showSecondary) buildCurve(!primaryRaw) else null
+            val curve = buildCurve(primaryRaw, primaryWidth)
+            val secondaryCurve = if (showSecondary) buildCurve(!primaryRaw, secondaryWidth) else null
             // Peers are toned toward neutral and drawn thinner, under the
             // primary, the way the phone's chart keeps its peers legible
             // without competing with the main trace.
@@ -1222,7 +1241,7 @@ internal fun WearChart(
             val peerCurves = viewportPeers.mapNotNull { peer ->
                 if (peer.points.size < 2) return@mapNotNull null
                 val palette = peerPalette(peer)
-                Triple(buildCurve(peer.useRaw, peer.points), palette.inRange, bandBrush(bandStops(palette)))
+                Triple(buildCurve(peer.useRaw, peerWidth, peer.points), palette.inRange, bandBrush(bandStops(palette)))
             }
             val mainCursorStops = bandStops(tracePalette)
             val curveBrush = bandBrush(mainCursorStops)
@@ -1348,16 +1367,16 @@ internal fun WearChart(
                 predictionPath?.let {
                     drawPath(it.path, forecastBrush(it, peerNeutralColor, true), style = forecastStroke(1.8.dp))
                 }
-                secondaryCurve?.let { drawPath(it, rawColor, style = Stroke(1.35.dp.toPx())) }
+                secondaryCurve?.let { drawPath(it, rawColor, style = curveStyle(secondaryWidth)) }
                 peerCurves.forEach { (path, tone, brush) ->
-                    val stroke = Stroke(1.8.dp.toPx())
-                    if (brush != null) drawPath(path, brush, style = stroke)
-                    else drawPath(path, tone, style = stroke)
+                    val style = curveStyle(peerWidth)
+                    if (brush != null) drawPath(path, brush, style = style)
+                    else drawPath(path, tone, style = style)
                 }
                 if (viewportPoints.size >= 2) {
-                    val stroke = Stroke(2.6.dp.toPx())
-                    if (curveBrush != null) drawPath(curve, curveBrush, style = stroke)
-                    else drawPath(curve, lineColor, style = stroke)
+                    val style = curveStyle(primaryWidth)
+                    if (curveBrush != null) drawPath(curve, curveBrush, style = style)
+                    else drawPath(curve, lineColor, style = style)
                 }
                 // Phone-style event dots retain their exact recorded time;
                 // a short stem connects a neutral label to the actual anchor.
