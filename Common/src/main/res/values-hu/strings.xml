@@ -3989,4 +3989,23 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="pre_bolus_eat_early_floor">Vércukor %1$s — egyél most</string>
     <string name="pre_bolus_eat_early_dropping">A vércukor gyorsan csökken (%1$s) — egyél most</string>
     <string name="pre_bolus_floating_countdown">Evés %1$s múlva · %2$s</string>
+    <string name="dexcom_health_label">Szenzor állapota</string>
+    <string name="dexcom_health_collecting">Adatgyűjtés</string>
+    <string name="dexcom_health_healthy">Jó</string>
+    <string name="dexcom_health_watch">Figyelendő</string>
+    <string name="dexcom_health_replace">Csere megfontolandó</string>
+    <string name="dexcom_health_capture_label">Vétel (24ó / teljes)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Kimaradások (24ó)</string>
+    <string name="dexcom_health_gaps_none">Nincs</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max. %2$d perc)</string>
+    <string name="dexcom_health_jitter_label">Jelstabilitás (24ó)</string>
+    <string name="dexcom_health_jitter_steady">Stabil</string>
+    <string name="dexcom_health_jitter_moderate">Mérsékelt</string>
+    <string name="dexcom_health_jitter_noisy">Zajos</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Kimaradás oka (24ó)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d szenzorhiba</string>
+    <string name="dexcom_health_errors_ble_only">0 szenzorhiba (BLE/távolság)</string>
 </resources>

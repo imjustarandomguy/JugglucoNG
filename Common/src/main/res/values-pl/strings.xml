@@ -3981,4 +3981,23 @@
     <string name="pre_bolus_eat_early_floor">Glukoza %1$s — zjedz teraz</string>
     <string name="pre_bolus_eat_early_dropping">Glukoza szybko spada (%1$s) — zjedz teraz</string>
     <string name="pre_bolus_floating_countdown">Posiłek za %1$s · %2$s</string>
+    <string name="dexcom_health_label">Stan sensora</string>
+    <string name="dexcom_health_collecting">Zbieranie danych</string>
+    <string name="dexcom_health_healthy">Dobry</string>
+    <string name="dexcom_health_watch">Obserwuj</string>
+    <string name="dexcom_health_replace">Rozważ wymianę</string>
+    <string name="dexcom_health_capture_label">Odbiór (24h / razem)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Przerwy (24h)</string>
+    <string name="dexcom_health_gaps_none">Brak</string>
+    <string name="dexcom_health_gaps_summary">%1$d (maks. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilność sygnału (24h)</string>
+    <string name="dexcom_health_jitter_steady">Stabilny</string>
+    <string name="dexcom_health_jitter_moderate">Umiarkowana</string>
+    <string name="dexcom_health_jitter_noisy">Zaszumiony</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Przyczyna przerw (24h)</string>
+    <string name="dexcom_health_errors_sensor_side">Błędy sensora: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 błędów sensora (BLE/zasięg)</string>
 </resources>

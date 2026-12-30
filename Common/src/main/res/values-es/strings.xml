@@ -4188,4 +4188,23 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="pre_bolus_eat_early_floor">Glucosa en %1$s — come ahora sin esperar</string>
     <string name="pre_bolus_eat_early_dropping">Glucosa bajando rápido (%1$s) — come ahora</string>
     <string name="pre_bolus_floating_countdown">Comer en %1$s · %2$s</string>
+    <string name="dexcom_health_label">Salud del sensor</string>
+    <string name="dexcom_health_collecting">Recopilando datos</string>
+    <string name="dexcom_health_healthy">Saludable</string>
+    <string name="dexcom_health_watch">Vigilar</string>
+    <string name="dexcom_health_replace">Considerar reemplazo</string>
+    <string name="dexcom_health_capture_label">Captura (24 h / total)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Huecos (24 h)</string>
+    <string name="dexcom_health_gaps_none">Ninguno</string>
+    <string name="dexcom_health_gaps_summary">%1$d (máx. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Estabilidad (24 h)</string>
+    <string name="dexcom_health_jitter_steady">Estable</string>
+    <string name="dexcom_health_jitter_moderate">Moderada</string>
+    <string name="dexcom_health_jitter_noisy">Ruidosa</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Causa de huecos (24 h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d error(es) del sensor</string>
+    <string name="dexcom_health_errors_ble_only">0 errores del sensor (BLE)</string>
 </resources>

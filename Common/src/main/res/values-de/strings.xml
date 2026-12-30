@@ -4033,4 +4033,23 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="pre_bolus_eat_early_floor">Glukose ist %1$s — jetzt essen statt warten</string>
     <string name="pre_bolus_eat_early_dropping">Glukose fällt schnell (%1$s) — jetzt essen</string>
     <string name="pre_bolus_floating_countdown">Essen in %1$s · %2$s</string>
+    <string name="dexcom_health_label">Sensorzustand</string>
+    <string name="dexcom_health_collecting">Daten werden gesammelt</string>
+    <string name="dexcom_health_healthy">Gut</string>
+    <string name="dexcom_health_watch">Beobachten</string>
+    <string name="dexcom_health_replace">Wechsel prüfen</string>
+    <string name="dexcom_health_capture_label">Empfang (24 Std. / ges.)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Lücken (24 Std.)</string>
+    <string name="dexcom_health_gaps_none">Keine</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max. %2$d Min.)</string>
+    <string name="dexcom_health_jitter_label">Signalstabilität (24 Std.)</string>
+    <string name="dexcom_health_jitter_steady">Stabil</string>
+    <string name="dexcom_health_jitter_moderate">Mittel</string>
+    <string name="dexcom_health_jitter_noisy">Unruhig</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Lückenursache (24 Std.)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d Sensorfehler</string>
+    <string name="dexcom_health_errors_ble_only">0 Sensorfehler (BLE/Reichweite)</string>
 </resources>

@@ -3975,4 +3975,23 @@
     <string name="pre_bolus_eat_early_floor">Glicose em %1$s — coma agora</string>
     <string name="pre_bolus_eat_early_dropping">Glicose caindo rápido (%1$s) — coma agora</string>
     <string name="pre_bolus_floating_countdown">Comer em %1$s · %2$s</string>
+    <string name="dexcom_health_label">Saúde do sensor</string>
+    <string name="dexcom_health_collecting">Coletando dados</string>
+    <string name="dexcom_health_healthy">Saudável</string>
+    <string name="dexcom_health_watch">Observar</string>
+    <string name="dexcom_health_replace">Considerar troca</string>
+    <string name="dexcom_health_capture_label">Captura (24h / total)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Lacunas (24h)</string>
+    <string name="dexcom_health_gaps_none">Nenhuma</string>
+    <string name="dexcom_health_gaps_summary">%1$d (máx. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Estabilidade (24h)</string>
+    <string name="dexcom_health_jitter_steady">Estável</string>
+    <string name="dexcom_health_jitter_moderate">Moderada</string>
+    <string name="dexcom_health_jitter_noisy">Instável</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Causa das lacunas (24h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d erro(s) do sensor</string>
+    <string name="dexcom_health_errors_ble_only">0 erros do sensor (BLE)</string>
 </resources>

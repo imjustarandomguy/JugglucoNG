@@ -9,8 +9,10 @@ import tk.glucodata.ui.util.formatUiPercent
 import tk.glucodata.ui.components.IconButtonTooltip
 import android.text.format.DateUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -2849,6 +2851,101 @@ fun SensorCard(
                                 stringResource(R.string.sensor_error_code),
                                 sensor.sensorErrorCode.toString(),
                             )
+                        }
+                        if (!sensor.isCloneSource && sensor.vendor == SensorVendor.DEXCOM) {
+                            val healthReport by produceState<tk.glucodata.data.DexcomSensorHealthAnalyzer.Report?>(
+                                initialValue = null,
+                                key1 = sensor.serial,
+                                key2 = sensor.sensorErrorCode,
+                                key3 = sensor.startMs,
+                            ) {
+                                value = withContext(Dispatchers.IO) {
+                                    tk.glucodata.data.DexcomSensorHealthLoader.load(
+                                        context = context,
+                                        serial = sensor.serial,
+                                        sensorStartMs = sensor.startMs,
+                                        officialEndMs = sensor.officialEndMs,
+                                    )
+                                }
+                            }
+                            healthReport?.let { report ->
+                                val (verdictText, verdictColor) = when (report.verdict) {
+                                    tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.COLLECTING ->
+                                        stringResource(R.string.dexcom_health_collecting) to MaterialTheme.colorScheme.onSurfaceVariant
+                                    tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.HEALTHY ->
+                                        stringResource(R.string.dexcom_health_healthy) to MaterialTheme.colorScheme.primary
+                                    tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.WATCH ->
+                                        stringResource(R.string.dexcom_health_watch) to MaterialTheme.colorScheme.tertiary
+                                    tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.CHECK_REPLACEMENT ->
+                                        stringResource(R.string.dexcom_health_replace) to MaterialTheme.colorScheme.error
+                                }
+                                run {
+                                    Text(stringResource(R.string.dexcom_health_label), style = labelStyle)
+                                    Text(
+                                        verdictText,
+                                        style = (if (report.verdict == tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.CHECK_REPLACEMENT) {
+                                            MaterialTheme.typography.bodyMediumEmphasized
+                                        } else {
+                                            valueStyle
+                                        }).copy(color = verdictColor),
+                                    )
+                                }
+                                if (report.capture24hPercent != null) {
+                                    val captureText = if (report.captureLifetimePercent != null) {
+                                        stringResource(
+                                            R.string.dexcom_health_capture_pair,
+                                            report.capture24hPercent,
+                                            report.captureLifetimePercent,
+                                        )
+                                    } else {
+                                        stringResource(R.string.dexcom_health_capture_single, report.capture24hPercent)
+                                    }
+                                    DataRow(stringResource(R.string.dexcom_health_capture_label), captureText)
+                                }
+                                val gapsText = if (report.gapCount24h == 0) {
+                                    stringResource(R.string.dexcom_health_gaps_none)
+                                } else {
+                                    stringResource(
+                                        R.string.dexcom_health_gaps_summary,
+                                        report.gapCount24h,
+                                        report.longestGapMinutes24h,
+                                    )
+                                }
+                                DataRow(stringResource(R.string.dexcom_health_gaps_label), gapsText)
+                                if (report.jitterLevel != tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.UNKNOWN &&
+                                    report.medianJitterMgDl != null
+                                ) {
+                                    val levelLabel = when (report.jitterLevel) {
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.STEADY ->
+                                            stringResource(R.string.dexcom_health_jitter_steady)
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.MODERATE ->
+                                            stringResource(R.string.dexcom_health_jitter_moderate)
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.NOISY ->
+                                            stringResource(R.string.dexcom_health_jitter_noisy)
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.UNKNOWN -> ""
+                                    }
+                                    val jitterAmount = tk.glucodata.data.DexcomSensorHealthAnalyzer.formatJitterValue(
+                                        report.medianJitterMgDl,
+                                        report.isMmol,
+                                    )
+                                    DataRow(
+                                        stringResource(R.string.dexcom_health_jitter_label),
+                                        stringResource(R.string.dexcom_health_jitter_value, levelLabel, jitterAmount),
+                                    )
+                                }
+                                if (report.sensorErrors24h > 0 || report.gapCount24h > 0) {
+                                    val causeText = when (report.gapCause) {
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.GapCause.SENSOR_ERRORS ->
+                                            stringResource(R.string.dexcom_health_errors_sensor_side, report.sensorErrors24h)
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.GapCause.CONNECTION_GAPS ->
+                                            stringResource(R.string.dexcom_health_errors_ble_only)
+                                        tk.glucodata.data.DexcomSensorHealthAnalyzer.GapCause.NONE -> ""
+                                    }
+                                    if (causeText.isNotEmpty()) {
+                                        DataRow(stringResource(R.string.dexcom_health_errors_label), causeText)
+                                    }
+                                }
+                            }
                         }
                         // The tiles above the block say when the sensor started and ends, how long is
                         // left and which day of wear this is. A row is kept only for an end date the

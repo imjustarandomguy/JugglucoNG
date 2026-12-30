@@ -4017,4 +4017,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="pre_bolus_eat_early_floor">Глюкоза %1$s — поїжте зараз</string>
     <string name="pre_bolus_eat_early_dropping">Глюкоза швидко падає (%1$s) — поїжте зараз</string>
     <string name="pre_bolus_floating_countdown">Їжа за %1$s · %2$s</string>
+    <string name="dexcom_health_label">Стан сенсора</string>
+    <string name="dexcom_health_collecting">Збір даних</string>
+    <string name="dexcom_health_healthy">Добрий</string>
+    <string name="dexcom_health_watch">Потребує уваги</string>
+    <string name="dexcom_health_replace">Розгляньте заміну</string>
+    <string name="dexcom_health_capture_label">Прийом (24г / всього)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Пропуски (24г)</string>
+    <string name="dexcom_health_gaps_none">Немає</string>
+    <string name="dexcom_health_gaps_summary">%1$d (макс. %2$d хв)</string>
+    <string name="dexcom_health_jitter_label">Стабільність (24г)</string>
+    <string name="dexcom_health_jitter_steady">Стабільний</string>
+    <string name="dexcom_health_jitter_moderate">Помірна</string>
+    <string name="dexcom_health_jitter_noisy">Шумний</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Причина пропусків (24г)</string>
+    <string name="dexcom_health_errors_sensor_side">Помилок сенсора: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 помилок сенсора (BLE)</string>
 </resources>

@@ -4030,4 +4030,23 @@ Stlačením OK se v tomto telefonu vytvoří připojení a zobrazí se QR kód, 
     <string name="pre_bolus_eat_early_floor">Glykémie je %1$s — najezte se hned</string>
     <string name="pre_bolus_eat_early_dropping">Glykémie rychle klesá (%1$s) — najezte se hned</string>
     <string name="pre_bolus_floating_countdown">Jídlo za %1$s · %2$s</string>
+    <string name="dexcom_health_label">Stav senzoru</string>
+    <string name="dexcom_health_collecting">Shromažďování dat</string>
+    <string name="dexcom_health_healthy">V pořádku</string>
+    <string name="dexcom_health_watch">Sledovat</string>
+    <string name="dexcom_health_replace">Zvažte výměnu</string>
+    <string name="dexcom_health_capture_label">Příjem (24 h / celkem)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Výpadky (24 h)</string>
+    <string name="dexcom_health_gaps_none">Žádné</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilita signálu (24 h)</string>
+    <string name="dexcom_health_jitter_steady">Stabilní</string>
+    <string name="dexcom_health_jitter_moderate">Střední</string>
+    <string name="dexcom_health_jitter_noisy">Rušený</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Příčina výpadků (24 h)</string>
+    <string name="dexcom_health_errors_sensor_side">Chyby senzoru: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 chyb senzoru (BLE/dosah)</string>
 </resources>

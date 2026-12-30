@@ -1,0 +1,110 @@
+package tk.glucodata.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import tk.glucodata.data.DexcomSensorHealthAnalyzer.GapCause
+import tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel
+import tk.glucodata.data.DexcomSensorHealthAnalyzer.Sample
+import tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict
+
+class DexcomSensorHealthTests {
+    private val minute = 60_000L
+    private val hour = 60L * minute
+    private val now = 1_797_000_000_000L
+
+    @Test
+    fun smoothSensorWithComplete5MinuteCadenceIsHealthyAndSteady() {
+        val sensorStart = now - 48 * hour
+        // Smooth physiological climb (+3 mg/dL per 5 min -> second difference = 0)
+        val samples = (0..288).map { i ->
+            Sample(
+                timestamp = now - 24 * hour + i * 5 * minute,
+                valueMgDl = 100f + (i % 30) * 3f,
+            )
+        }
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = samples,
+            sensorStartMs = sensorStart,
+            officialEndMs = sensorStart + 10 * 24 * hour,
+            nowMs = now,
+            sensorErrors24h = 0,
+            isMmol = true,
+        )
+
+        assertEquals(Verdict.HEALTHY, report.verdict)
+        assertEquals(100, report.capture24hPercent)
+        assertEquals(0, report.gapCount24h)
+        assertEquals(GapCause.NONE, report.gapCause)
+        assertEquals(JitterLevel.STEADY, report.jitterLevel)
+    }
+
+    @Test
+    fun bleOutOfRangeGapWithoutSensorErrorsReportsConnectionGapsAndWatch() {
+        val sensorStart = now - 48 * hour
+        val windowStart = now - 24 * hour
+        // Drop 4 hours of BLE readings (48 slots -> ~83% capture) with 0 sensor-side errors
+        val samples = (0..288)
+            .filter { it !in 100..147 }
+            .map { i -> Sample(windowStart + i * 5 * minute, 120f) }
+
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = samples,
+            sensorStartMs = sensorStart,
+            officialEndMs = 0L,
+            nowMs = now,
+            sensorErrors24h = 0,
+            isMmol = false,
+        )
+
+        assertEquals(Verdict.WATCH, report.verdict)
+        assertEquals(GapCause.CONNECTION_GAPS, report.gapCause)
+        assertEquals(1, report.gapCount24h)
+        assertTrue(report.longestGapMinutes24h >= 240)
+    }
+
+    @Test
+    fun noisyFilamentWithSensorErrorsTriggersConsiderReplacement() {
+        val sensorStart = now - 72 * hour
+        val windowStart = now - 24 * hour
+        // Sawtooth +/- 25 mg/dL jumps every 5 min -> huge second difference (~50 mg/dL)
+        val samples = (0..288)
+            .filter { it % 4 != 0 }
+            .map { i ->
+                val jitter = if (i % 2 == 0) 25f else -25f
+                Sample(windowStart + i * 5 * minute, 140f + jitter)
+            }
+
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = samples,
+            sensorStartMs = sensorStart,
+            officialEndMs = 0L,
+            nowMs = now,
+            sensorErrors24h = 9,
+            isMmol = true,
+        )
+
+        assertEquals(Verdict.CHECK_REPLACEMENT, report.verdict)
+        assertEquals(GapCause.SENSOR_ERRORS, report.gapCause)
+        assertEquals(JitterLevel.NOISY, report.jitterLevel)
+        assertEquals(9, report.sensorErrors24h)
+    }
+
+    @Test
+    fun newlyStartedSensorInWarmupReturnsCollectingWithoutFabricatedScores() {
+        val sensorStart = now - 20 * minute
+        val report = DexcomSensorHealthAnalyzer.analyze(
+            samples = emptyList(),
+            sensorStartMs = sensorStart,
+            officialEndMs = 0L,
+            nowMs = now,
+            sensorErrors24h = 0,
+            isMmol = true,
+        )
+
+        assertEquals(Verdict.COLLECTING, report.verdict)
+        assertNull(report.capture24hPercent)
+        assertEquals(JitterLevel.UNKNOWN, report.jitterLevel)
+    }
+}

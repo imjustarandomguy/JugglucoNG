@@ -4021,4 +4021,23 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="pre_bolus_eat_early_floor">Сахар %1$s байна — одоо хооллоно уу</string>
     <string name="pre_bolus_eat_early_dropping">Сахар хурдан бууж байна (%1$s) — одоо хооллоно уу</string>
     <string name="pre_bolus_floating_countdown">%1$s дараа иднэ · %2$s</string>
+    <string name="dexcom_health_label">Мэдрэгчийн төлөв</string>
+    <string name="dexcom_health_collecting">Өгөгдөл цуглуулж байна</string>
+    <string name="dexcom_health_healthy">Сайн</string>
+    <string name="dexcom_health_watch">Ажиглах</string>
+    <string name="dexcom_health_replace">Солихыг бодолцох</string>
+    <string name="dexcom_health_capture_label">Хүлээн авалт (24ц / нийт)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Тасалдал (24ц)</string>
+    <string name="dexcom_health_gaps_none">Байхгүй</string>
+    <string name="dexcom_health_gaps_summary">%1$d (ихдээ %2$d мин)</string>
+    <string name="dexcom_health_jitter_label">Дохионы тогтвортой байдал</string>
+    <string name="dexcom_health_jitter_steady">Тогтвортой</string>
+    <string name="dexcom_health_jitter_moderate">Дунд</string>
+    <string name="dexcom_health_jitter_noisy">Шуугиантай</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Тасалдлын шалтгаан (24ц)</string>
+    <string name="dexcom_health_errors_sensor_side">Мэдрэгчийн алдаа: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 мэдрэгчийн алдаа (BLE)</string>
 </resources>

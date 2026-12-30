@@ -4249,4 +4249,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="pre_bolus_eat_early_floor">Glucose is %1$s — eat now instead of waiting</string>
     <string name="pre_bolus_eat_early_dropping">Glucose dropping fast (%1$s) — eat now</string>
     <string name="pre_bolus_floating_countdown">Eat in %1$s · %2$s</string>
+    <string name="dexcom_health_label">Sensor health</string>
+    <string name="dexcom_health_collecting">Gathering data</string>
+    <string name="dexcom_health_healthy">Healthy</string>
+    <string name="dexcom_health_watch">Watch closely</string>
+    <string name="dexcom_health_replace">Consider replacement</string>
+    <string name="dexcom_health_capture_label">Capture (24h / life)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Gaps (24h)</string>
+    <string name="dexcom_health_gaps_none">None</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Signal stability (24h)</string>
+    <string name="dexcom_health_jitter_steady">Steady</string>
+    <string name="dexcom_health_jitter_moderate">Moderate</string>
+    <string name="dexcom_health_jitter_noisy">Noisy</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Gap cause (24h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d sensor error(s)</string>
+    <string name="dexcom_health_errors_ble_only">0 sensor errors (BLE/range)</string>
 </resources>

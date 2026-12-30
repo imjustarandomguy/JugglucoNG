@@ -4012,4 +4012,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="pre_bolus_eat_early_floor">Глюкоза %1$s — паешце зараз</string>
     <string name="pre_bolus_eat_early_dropping">Глюкоза хутка падае (%1$s) — паешце зараз</string>
     <string name="pre_bolus_floating_countdown">Ежа праз %1$s · %2$s</string>
+    <string name="dexcom_health_label">Стан датчыка</string>
+    <string name="dexcom_health_collecting">Збор даных</string>
+    <string name="dexcom_health_healthy">Добра</string>
+    <string name="dexcom_health_watch">Патрабуе ўвагі</string>
+    <string name="dexcom_health_replace">Магчымая замена</string>
+    <string name="dexcom_health_capture_label">Захоп (24г / усяго)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Пропускі (24г)</string>
+    <string name="dexcom_health_gaps_none">Няма</string>
+    <string name="dexcom_health_gaps_summary">%1$d (макс. %2$d хв)</string>
+    <string name="dexcom_health_jitter_label">Стабільнасць (24г)</string>
+    <string name="dexcom_health_jitter_steady">Стабільны</string>
+    <string name="dexcom_health_jitter_moderate">Умераны</string>
+    <string name="dexcom_health_jitter_noisy">Шумны</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Прычына (24г)</string>
+    <string name="dexcom_health_errors_sensor_side">Памылак датчыка: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 памылак датчыка (BLE)</string>
 </resources>
