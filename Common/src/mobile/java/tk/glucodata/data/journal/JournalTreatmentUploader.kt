@@ -781,7 +781,7 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
      * One pass at a time, whichever side asked. Two at once would both read the same pending
      * rows and post each of them twice.
      */
-    private val passLock = Mutex()
+    internal val passLock = Mutex()
 
     @Keep
     override fun uploadAll(useV3: Boolean): Boolean = runBlocking {
