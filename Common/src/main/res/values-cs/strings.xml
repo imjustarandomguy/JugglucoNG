@@ -3951,4 +3951,23 @@ Stlačením OK se v tomto telefonu vytvoří připojení a zobrazí se QR kód, 
     <string name="voice_sensor_connection_sound">Zvuk při připojení senzoru</string>
     <string name="wear_medtrum_setup_rejected">Příprava senzoru Medtrum %1$s se nezdařila. Hodinky podporují pouze jedno nastavení Medtrum. Pokud již starý vysílač nepoužíváte, podržte jej v části Senzory na hodinkách a vyberte možnost Zapomenout. Tím se z hodinek odstraní i jeho naměřené hodnoty. Poté to zkuste znovu.</string>
     <string name="wear_sensor_setup_rejected">Senzor %1$s se nepodařilo připravit. Zkontrolujte jeho nastavení v hodinkách a zkuste to znovu.</string>
+    <string name="dexcom_health_label">Stav senzoru</string>
+    <string name="dexcom_health_collecting">Shromažďování dat</string>
+    <string name="dexcom_health_healthy">V pořádku</string>
+    <string name="dexcom_health_watch">Sledovat</string>
+    <string name="dexcom_health_replace">Zvažte výměnu</string>
+    <string name="dexcom_health_capture_label">Příjem (24 h / celkem)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Výpadky (24 h)</string>
+    <string name="dexcom_health_gaps_none">Žádné</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilita signálu (24 h)</string>
+    <string name="dexcom_health_jitter_steady">Stabilní</string>
+    <string name="dexcom_health_jitter_moderate">Střední</string>
+    <string name="dexcom_health_jitter_noisy">Rušený</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Příčina výpadků (24 h)</string>
+    <string name="dexcom_health_errors_sensor_side">Chyby senzoru: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 chyb senzoru (BLE/dosah)</string>
 </resources>

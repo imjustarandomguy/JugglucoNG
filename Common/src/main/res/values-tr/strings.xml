@@ -3868,4 +3868,23 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="wear_alarms_all_enabled">Tüm alarmlar için açık</string>
     <string name="wear_alarms_some_enabled">%2$d alarmdan %1$d tanesi</string>
     <string name="wear_alarms_phone_settings_desc">Eşikler, zamanlamalar ve etkin uyarılar</string>
+    <string name="dexcom_health_label">Sensör sağlığı</string>
+    <string name="dexcom_health_collecting">Veri toplanıyor</string>
+    <string name="dexcom_health_healthy">İyi</string>
+    <string name="dexcom_health_watch">İzle</string>
+    <string name="dexcom_health_replace">Değişimi değerlendir</string>
+    <string name="dexcom_health_capture_label">Alım (24s / toplam)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Kesintiler (24s)</string>
+    <string name="dexcom_health_gaps_none">Yok</string>
+    <string name="dexcom_health_gaps_summary">%1$d (maks. %2$d dk)</string>
+    <string name="dexcom_health_jitter_label">Sinyal kararlılığı (24s)</string>
+    <string name="dexcom_health_jitter_steady">Kararlı</string>
+    <string name="dexcom_health_jitter_moderate">Orta</string>
+    <string name="dexcom_health_jitter_noisy">Gürültülü</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Kesinti nedeni (24s)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d sensör hatası</string>
+    <string name="dexcom_health_errors_ble_only">0 sensör hatası (BLE)</string>
 </resources>

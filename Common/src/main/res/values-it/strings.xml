@@ -3832,4 +3832,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Attivo per tutti gli allarmi</string>
     <string name="wear_alarms_some_enabled">%1$d di %2$d allarmi</string>
     <string name="wear_alarms_phone_settings_desc">Soglie, orari e avvisi attivati</string>
+    <string name="dexcom_health_label">Stato del sensore</string>
+    <string name="dexcom_health_collecting">Raccolta dati</string>
+    <string name="dexcom_health_healthy">Buono</string>
+    <string name="dexcom_health_watch">Da monitorare</string>
+    <string name="dexcom_health_replace">Valuta sostituzione</string>
+    <string name="dexcom_health_capture_label">Ricezione (24h / tot.)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Interruzioni (24h)</string>
+    <string name="dexcom_health_gaps_none">Nessuna</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilità segnale (24h)</string>
+    <string name="dexcom_health_jitter_steady">Stabile</string>
+    <string name="dexcom_health_jitter_moderate">Moderata</string>
+    <string name="dexcom_health_jitter_noisy">Rumorosa</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Causa interruzioni (24h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d errori sensore</string>
+    <string name="dexcom_health_errors_ble_only">0 errori sensore (BLE)</string>
 </resources>

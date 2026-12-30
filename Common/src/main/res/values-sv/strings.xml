@@ -3841,4 +3841,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">På för alla larm</string>
     <string name="wear_alarms_some_enabled">%1$d av %2$d larm</string>
     <string name="wear_alarms_phone_settings_desc">Gränsvärden, scheman och aktiverade larm</string>
+    <string name="dexcom_health_label">Sensorhälsa</string>
+    <string name="dexcom_health_collecting">Samlar data</string>
+    <string name="dexcom_health_healthy">Bra</string>
+    <string name="dexcom_health_watch">Bevaka</string>
+    <string name="dexcom_health_replace">Överväg byte</string>
+    <string name="dexcom_health_capture_label">Mottagning (24h / tot.)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Avbrott (24h)</string>
+    <string name="dexcom_health_gaps_none">Inga</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Signalstabilitet (24h)</string>
+    <string name="dexcom_health_jitter_steady">Stabil</string>
+    <string name="dexcom_health_jitter_moderate">Måttlig</string>
+    <string name="dexcom_health_jitter_noisy">Orolig</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Orsak till avbrott (24h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d sensorfel</string>
+    <string name="dexcom_health_errors_ble_only">0 sensorfel (BLE/räckvidd)</string>
 </resources>

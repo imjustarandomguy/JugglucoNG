@@ -3998,4 +3998,23 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="wear_alarms_all_enabled">Zapnuté pre všetky alarmy</string>
     <string name="wear_alarms_some_enabled">%1$d z %2$d alarmov</string>
     <string name="wear_alarms_phone_settings_desc">Prahové hodnoty, rozvrhy a zapnuté upozornenia</string>
+    <string name="dexcom_health_label">Stav senzora</string>
+    <string name="dexcom_health_collecting">Zber údajov</string>
+    <string name="dexcom_health_healthy">V poriadku</string>
+    <string name="dexcom_health_watch">Sledovať</string>
+    <string name="dexcom_health_replace">Zvážte výmenu</string>
+    <string name="dexcom_health_capture_label">Príjem (24 h / celkom)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Výpadky (24 h)</string>
+    <string name="dexcom_health_gaps_none">Žiadne</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max. %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilita signálu (24 h)</string>
+    <string name="dexcom_health_jitter_steady">Stabilný</string>
+    <string name="dexcom_health_jitter_moderate">Stredná</string>
+    <string name="dexcom_health_jitter_noisy">Rušený</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Príčina výpadkov (24 h)</string>
+    <string name="dexcom_health_errors_sensor_side">Chyby senzora: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 chýb senzora (BLE/dosah)</string>
 </resources>

@@ -3972,4 +3972,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Включено для всех тревог</string>
     <string name="wear_alarms_some_enabled">%1$d из %2$d тревог</string>
     <string name="wear_alarms_phone_settings_desc">Пороги, расписание и включённые тревоги</string>
+    <string name="dexcom_health_label">Состояние сенсора</string>
+    <string name="dexcom_health_collecting">Сбор данных</string>
+    <string name="dexcom_health_healthy">Хорошее</string>
+    <string name="dexcom_health_watch">Требует внимания</string>
+    <string name="dexcom_health_replace">Возможна замена</string>
+    <string name="dexcom_health_capture_label">Приём (24ч / всего)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Пропуски (24ч)</string>
+    <string name="dexcom_health_gaps_none">Нет</string>
+    <string name="dexcom_health_gaps_summary">%1$d (макс. %2$d мин)</string>
+    <string name="dexcom_health_jitter_label">Стабильность (24ч)</string>
+    <string name="dexcom_health_jitter_steady">Стабильный</string>
+    <string name="dexcom_health_jitter_moderate">Умеренная</string>
+    <string name="dexcom_health_jitter_noisy">Шумный</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Причина пропусков (24ч)</string>
+    <string name="dexcom_health_errors_sensor_side">Ошибок сенсора: %1$d</string>
+    <string name="dexcom_health_errors_ble_only">0 ошибок сенсора (BLE)</string>
 </resources>

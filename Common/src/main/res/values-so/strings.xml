@@ -4026,4 +4026,23 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="wear_alarms_all_enabled">Shidan dhammaan digniinaha</string>
     <string name="wear_alarms_some_enabled">%1$d ka mid ah %2$d digniinood</string>
     <string name="wear_alarms_phone_settings_desc">Xuduudaha, jadwallada, iyo digniinaha shidan</string>
+    <string name="dexcom_health_label">Caafimaadka dareemaha</string>
+    <string name="dexcom_health_collecting">Ururin xog</string>
+    <string name="dexcom_health_healthy">Wanaagsan</string>
+    <string name="dexcom_health_watch">La soco</string>
+    <string name="dexcom_health_replace">Ka fiirso beddelid</string>
+    <string name="dexcom_health_capture_label">Helid (24saac / guud)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Goʼitaan (24saac)</string>
+    <string name="dexcom_health_gaps_none">Midna</string>
+    <string name="dexcom_health_gaps_summary">%1$d (ugu badnaan %2$d daq)</string>
+    <string name="dexcom_health_jitter_label">Xasilloonida signalka</string>
+    <string name="dexcom_health_jitter_steady">Xasilloon</string>
+    <string name="dexcom_health_jitter_moderate">Dhexdhexaad</string>
+    <string name="dexcom_health_jitter_noisy">Qasan</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Sababta goʼitaanka (24saac)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d khalad dareeme</string>
+    <string name="dexcom_health_errors_ble_only">0 khalad dareeme (BLE)</string>
 </resources>

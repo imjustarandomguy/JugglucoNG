@@ -4003,4 +4003,23 @@
     <string name="wear_alarms_all_enabled">已为所有警报开启</string>
     <string name="wear_alarms_some_enabled">%1$d / %2$d 项警报</string>
     <string name="wear_alarms_phone_settings_desc">阈值、时段和已启用的警报</string>
+    <string name="dexcom_health_label">传感器状态</string>
+    <string name="dexcom_health_collecting">正在收集数据</string>
+    <string name="dexcom_health_healthy">良好</string>
+    <string name="dexcom_health_watch">需关注</string>
+    <string name="dexcom_health_replace">建议更换</string>
+    <string name="dexcom_health_capture_label">接收率（24小时 / 全程）</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">断点（24小时）</string>
+    <string name="dexcom_health_gaps_none">无</string>
+    <string name="dexcom_health_gaps_summary">%1$d 次（最长 %2$d 分钟）</string>
+    <string name="dexcom_health_jitter_label">信号稳定性（24小时）</string>
+    <string name="dexcom_health_jitter_steady">稳定</string>
+    <string name="dexcom_health_jitter_moderate">一般</string>
+    <string name="dexcom_health_jitter_noisy">波动较大</string>
+    <string name="dexcom_health_jitter_value">%1$s（%2$s）</string>
+    <string name="dexcom_health_errors_label">断点原因（24小时）</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d 次传感器错误</string>
+    <string name="dexcom_health_errors_ble_only">0 次传感器错误（蓝牙/距离）</string>
 </resources>

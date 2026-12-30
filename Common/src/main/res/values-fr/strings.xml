@@ -3848,4 +3848,23 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Activé pour toutes les alarmes</string>
     <string name="wear_alarms_some_enabled">%1$d sur %2$d alarmes</string>
     <string name="wear_alarms_phone_settings_desc">Seuils, horaires et alertes activées</string>
+    <string name="dexcom_health_label">Santé du capteur</string>
+    <string name="dexcom_health_collecting">Collecte en cours</string>
+    <string name="dexcom_health_healthy">Bon état</string>
+    <string name="dexcom_health_watch">À surveiller</string>
+    <string name="dexcom_health_replace">Envisager un remplacement</string>
+    <string name="dexcom_health_capture_label">Capture (24 h / total)</string>
+    <string name="dexcom_health_capture_pair">%1$d%% · %2$d%%</string>
+    <string name="dexcom_health_capture_single">%1$d%%</string>
+    <string name="dexcom_health_gaps_label">Coupures (24 h)</string>
+    <string name="dexcom_health_gaps_none">Aucune</string>
+    <string name="dexcom_health_gaps_summary">%1$d (max %2$d min)</string>
+    <string name="dexcom_health_jitter_label">Stabilité du signal (24 h)</string>
+    <string name="dexcom_health_jitter_steady">Stable</string>
+    <string name="dexcom_health_jitter_moderate">Modérée</string>
+    <string name="dexcom_health_jitter_noisy">Bruitée</string>
+    <string name="dexcom_health_jitter_value">%1$s (%2$s)</string>
+    <string name="dexcom_health_errors_label">Cause des coupures (24 h)</string>
+    <string name="dexcom_health_errors_sensor_side">%1$d erreur(s) capteur</string>
+    <string name="dexcom_health_errors_ble_only">0 erreur capteur (BLE/portée)</string>
 </resources>
