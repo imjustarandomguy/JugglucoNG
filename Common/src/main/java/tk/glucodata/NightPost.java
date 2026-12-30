@@ -738,6 +738,11 @@ static public boolean uploadDeviceStatusAsync(
     return uploadDeviceStatusAsync(httpurl,postdata,secret,put,false);
     }
 
+@Keep
+static public void clearSensorStartUploadCache() {
+    NightscoutSensorStartCache.clear(Applic.getContext());
+    }
+
 /** Adds Sensor Start to the same bounded queue as device status. */
 @Keep
 static public boolean uploadSensorStartAsync(
@@ -746,6 +751,10 @@ static public boolean uploadSensorStartAsync(
         String secret,
         boolean put
 ) {
+    final Context ctx = Applic.getContext();
+    if(NightscoutSensorStartCache.isAccepted(ctx, httpurl, postdata)) {
+        return true;
+    }
     if(!sensorStartUploadInFlight.compareAndSet(false, true))
         return false;
     try {
@@ -754,8 +763,10 @@ static public boolean uploadSensorStartAsync(
                 final int code=uploadWithTimeouts(
                         httpurl,postdata,secret,put?"PUT":"POST",
                         DEVICE_STATUS_CONNECT_TIMEOUT_MS,DEVICE_STATUS_READ_TIMEOUT_MS,false,"sensor-start");
-                if(code==HTTP_OK || code==HttpURLConnection.HTTP_CREATED)
+                if(code==HTTP_OK || code==HttpURLConnection.HTTP_CREATED) {
+                    NightscoutSensorStartCache.recordAccepted(ctx, httpurl, postdata);
                     Log.i(LOG_ID,"sensor-start upload accepted code="+code);
+                }
                 else if(code!=ERROR_NO_TOKEN)
                     Log.e(LOG_ID,"sensor-start upload failed code="+code);
             }
@@ -967,6 +978,7 @@ private static    void askclearupload(Context context) {
            setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dialog, int id) {
             Natives.resetuploader();
+            clearSensorStartUploadCache();
                     }
                 }) .setNegativeButton(R.string.cancel, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int id) {
