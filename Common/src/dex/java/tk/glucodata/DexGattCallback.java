@@ -81,6 +81,8 @@ private PowerManager.WakeLock reconnectlock;
 private long shortReconnectSeq;
 private boolean shortReconnectPending;
 private ScheduledFuture<?> shortReconnectFuture;
+// A session takes seconds; this only bounds a link that is never closed.
+private static final long DEXCOM_WAKELOCK_TIMEOUT_MS = 2L * 60L * 1000L;
 private static final String DEX_CONNECT_PREFS = "dex_connect";
 private static final String DIRECT_CONNECT_UNREACHABLE_PREFIX = "direct_unreachable_";
 private volatile boolean directConnectUnreachable;
@@ -243,24 +245,33 @@ private void docmd0(BluetoothGatt bluetoothGatt) {
 //private long connectedtime=0L;
 //private ArrayList<String> triedsensors=new ArrayList<>();
 
+// Not reference counted: a second CONNECTED before the release extends the
+// one lock instead of stacking another, and a lock its timeout already let go
+// is not released again.
 private static PowerManager.WakeLock getwakelock() {
-      return ((PowerManager) Applic.app.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Juggluco::Dexcom");
+      final var lock=((PowerManager) Applic.app.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Juggluco::Dexcom");
+      lock.setReferenceCounted(false);
+      return lock;
       }
 private PowerManager.WakeLock wakelock=null;
 
 private void getlock() {
-    wakelock=getwakelock();
-    wakelock.acquire();
+    if(wakelock==null)
+        wakelock=getwakelock();
+    // Timed, so a link that never reports DISCONNECTED nor gets closed cannot
+    // keep the CPU awake.
+    wakelock.acquire(DEXCOM_WAKELOCK_TIMEOUT_MS);
     {if(doLog) {Log.i(LOG_ID,"getlock");};};
     }
 private synchronized void releaselock() {
     var lock=wakelock;
     if(lock!=null) {
         wakelock=null;
-        lock.release();
+        if(lock.isHeld())
+            lock.release();
         {if(doLog) {Log.i(LOG_ID,"releaselock");};};
         }
-   } 
+   }
 private int triedinvain=0;
 
 private boolean connected=false;
@@ -275,6 +286,22 @@ private boolean connected=false;
     @Override
     protected boolean useAutoConnect() {
         return super.useAutoConnect() || directConnectUnreachable;
+    }
+
+    /**
+     * A known G7 bonded here that reconnects in the background: the controller
+     * waits for its next advertisement, so the CPU need not wake at the next
+     * slot to issue the connect. Its reconnect is armed after the quiet period.
+     */
+    @SuppressLint("MissingPermission")
+    private boolean reconnectsInBackground() {
+        final var device = mActiveBluetoothDevice;
+        try {
+            return directConnectUnreachable && known && !removedBond && device != null
+                    && device.getBondState() == BOND_BONDED;
+        } catch (Throwable th) {
+            return false;
+        }
     }
 
     @Override
@@ -424,8 +451,11 @@ private boolean connected=false;
         noteFirstGattCallback("onConnectionStateChange", bluetoothGatt);
         if (bluetoothGatt != mBluetoothGatt) return;
         if (stop) {
-            releaselock();
             {if(doLog) {Log.i(LOG_ID, "onConnectionStateChange stop==true");};};
+            // Nothing reconnects a stopped callback: close its GATT (close() also
+            // releases the wake lock), or the client stays registered with the
+            // stack beside the next one, and a resumed callback never dials again.
+            close();
             return;
         }
         if (!acceptConnectionAttemptCallback(bluetoothGatt, newState)) return;
@@ -545,7 +575,7 @@ private boolean connected=false;
                                 stillwait = 0L;
                             sensorbluetooth.connectToActiveDevice(this, stillwait);
                         }
-                        else if(getalarmclock()) {
+                        else if(getalarmclock() && !reconnectsInBackground()) {
                             // Slot timing follows the sample; the quiet period follows reception.
                             final long sinceSample = sampletime > 0L ? tim - sampletime : alreadywaited;
                             final long mmsectimebetween = 5 * 60 * 1000;

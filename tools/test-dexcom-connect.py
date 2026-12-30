@@ -30,7 +30,8 @@ def method(signature, source=source):
 
 methods = '\n'.join(method(s) for s in [
     'public DexGattCallback(', 'private void preferBackgroundConnect(',
-    'protected boolean useAutoConnect(', 'protected long connectionAttemptTimeoutMillis(',
+    'protected boolean useAutoConnect(', 'private boolean reconnectsInBackground(',
+    'protected long connectionAttemptTimeoutMillis(',
     'protected void onConnectionAttemptTimeout(', 'public synchronized boolean connectDevice(',
     'private static boolean canUseIdleAlarmForShortReconnect(', 'private void acquireReconnectLock(',
     'private void waitShortReconnect(', 'private void runShortReconnect(',
@@ -147,7 +148,7 @@ class SuperGattCallback {
     static PendingIntent getBroadcast(Context c,int id,Intent i,int flags){return new PendingIntent(i.action);}
 }
 class BluetoothProfile {static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}
-class BluetoothDevice {static final int BOND_BONDING=11;String name;boolean denyConnect;int getBondState(){return 12;}boolean createBond(){return true;}String getName(){if(denyConnect)throw new SecurityException("no BLUETOOTH_CONNECT");return name;}}
+class BluetoothDevice {static final int BOND_BONDING=11;static int bondState=12;String name;boolean denyConnect;int getBondState(){return bondState;}boolean createBond(){return true;}String getName(){if(denyConnect)throw new SecurityException("no BLUETOOTH_CONNECT");return name;}}
 class BluetoothGatt {static final int GATT_CONNECTION_TIMEOUT=147,GATT_SUCCESS=0;BluetoothDevice getDevice(){return new BluetoothDevice();}int discoveries;boolean discoveryResult=true;boolean discoverServices(){if(!Thread.holdsLock(PowerManager.owner))throw new AssertionError("discovery outside callback monitor");discoveries++;return discoveryResult;}}
 class BluetoothGattCharacteristic {static final int WRITE_TYPE_DEFAULT=2;void setWriteType(int t){}UUID getUuid(){return UUID.randomUUID();}}
 class BluetoothGattDescriptor {BluetoothGattCharacteristic characteristic;BluetoothGattDescriptor(BluetoothGattCharacteristic c){characteristic=c;}BluetoothGattCharacteristic getCharacteristic(){return characteristic;}byte[] getValue(){return new byte[]{0};}UUID getUuid(){return UUID.randomUUID();}}
@@ -197,11 +198,12 @@ class PowerManager {
     boolean isIgnoringBatteryOptimizations(String pkg){return ignoringBatteryOptimizations;}
     WakeLock newWakeLock(int level,String tag){WakeLock w=new WakeLock();created.add(w);return w;}
     static class WakeLock {
-        boolean held, referenceCounted=true;long timeout;
-        void setReferenceCounted(boolean r){referenceCounted=r;}
+        boolean held,referenceCounted=true;long timeout;
+        void setReferenceCounted(boolean counted){referenceCounted=counted;}
         boolean isHeld(){return held;}
         void acquire(){held=true;timeout=0;}
         void acquire(long ms){held=true;timeout=ms;}
+        void expire(){held=false;}
         void release(){
             if(!Thread.holdsLock(owner))throw new AssertionError("wake lock released outside callback monitor");
             if(!held)throw new AssertionError("wake lock released twice");
@@ -272,7 +274,7 @@ public class DexGattCallback extends SuperGattCallback {
     static void check(boolean b,String message){if(!b)throw new AssertionError(message);}
     static DexGattCallback fresh(){
         Applic.prefs=new Prefs();Applic.alarms=new AlarmManager();
-        Applic.power=new PowerManager();Applic.scheduler.clear();PowerManager.releases=0;Applic.ui.clear();
+        Applic.power=new PowerManager();Applic.scheduler.clear();PowerManager.releases=0;Applic.ui.clear();BluetoothDevice.bondState=BOND_BONDED;
         defaultAuto=false;alarmClock=false;isWearable=false;CloneSensorRegistry.clone=false;SensorOwnershipRuntime.blocked=false;
         Natives.lastGlucose=-1;Natives.aesSuccess=true;Natives.resets=0;Natives.authenticated=true;
         Natives.sampleAge=0;Natives.result=100;Natives.saveName=false;Natives.packetStatus=0;System.now=1_760_000_000_000L;
@@ -440,24 +442,35 @@ public class DexGattCallback extends SuperGattCallback {
             System.now+=10000;cb.onConnectionStateChange(gatt,19,0);
             check(waitsUnderLock(cb,5000)&&cb.directCalls==1,"elapsed quiet period bypassed reconnect floor");
 
-            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;
+            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;BluetoothDevice.bondState=BOND_NONE;
             Natives.sampleAge=120000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
             cb.onConnectionStateChange(gatt,19,0);
             check(Applic.alarms.at==System.now+152500,"next-slot alarm followed reception instead of sample age");
 
-            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;
+            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;BluetoothDevice.bondState=BOND_NONE;
             Natives.sampleAge=120000;Natives.result=0;Natives.packetStatus=2;
             cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
             cb.onConnectionStateChange(gatt,19,0);
             check(cb.lastPublishedTime==0,"display-only packet published glucose");
             check(Applic.alarms.at==System.now+152500,"display-only packet lost next-slot timing");
 
-            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;
+            for(int kind=0;kind<3;kind++) {
+                // Bonded, known, background preference: no next-slot alarm clock, the quiet wait instead.
+                cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;
+                if(kind==1)cb.known=false;
+                if(kind==2)cb.removedBond=true;
+                Natives.sampleAge=120000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
+                cb.onConnectionStateChange(gatt,19,0);
+                if(kind==0)check(waitsUnderLock(cb,7000)&&Applic.alarms.scheduled==0&&cb.useAutoConnect(),"bonded background G7 kept the next-slot alarm clock");
+                else check(Applic.alarms.at==System.now+152500&&shortWaitEnded(cb),"unknown or unbonded G7 lost its next-slot alarm");
+            }
+
+            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;BluetoothDevice.bondState=BOND_NONE;
             Natives.sampleAge=280000;cb.onCharacteristicChanged(gatt,cb.charact[0],new byte[]{0x4e});
             cb.onConnectionStateChange(gatt,19,0);
             check(waitsUnderLock(cb,5000),"past slot alarm bypassed reconnect floor");
 
-            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;
+            cb=fresh();isWearable=wear;alarmClock=true;gatt=cb.mBluetoothGatt;BluetoothDevice.bondState=BOND_NONE;
             cb.datatime=System.now;cb.justdata=true;cb.sampletime=0;
             cb.onConnectionStateChange(gatt,19,0);
             check(Applic.alarms.at==System.now+272500,"missing sample time lost reception fallback");
@@ -691,6 +704,9 @@ public class DexGattCallback extends SuperGattCallback {
         cb=fresh();defaultAuto=true;check(cb.useAutoConnect()&&cb.connectionAttemptTimeoutMillis()==0,"application background setting ignored");
         cb=fresh();first=cb.mBluetoothGatt;cb.onConnectionStateChange(first,0,2);
         PowerManager.WakeLock firstLock=cb.wakelock;check(firstLock.held,"connection did not acquire wake lock");
+        check(firstLock.timeout>0&&!firstLock.referenceCounted,"connection wake lock was untimed or reference counted");
+        cb.onConnectionStateChange(first,0,2);
+        check(cb.wakelock==firstLock&&Applic.power.created.size()==1,"repeated connection stacked another wake lock");
         cb.close();check(!firstLock.held&&cb.wakelock==null&&PowerManager.releases==1,"Bluetooth-off close leaked wake lock");
         cb.close();check(PowerManager.releases==1,"repeated close released wake lock twice");
         cb.connectDevice(0);current=cb.mBluetoothGatt;cb.onConnectionStateChange(current,0,2);
@@ -700,6 +716,8 @@ public class DexGattCallback extends SuperGattCallback {
         cb=fresh();cb.onConnectionStateChange(cb.mBluetoothGatt,0,2);firstLock=cb.wakelock;cb.setPause(true);
         check(!firstLock.held&&cb.wakelock==null,"pause leaked wake lock");
         cb.close();check(PowerManager.releases==1,"close after pause released twice");
+        cb=fresh();cb.onConnectionStateChange(cb.mBluetoothGatt,0,2);cb.wakelock.expire();
+        cb.close();check(cb.wakelock==null&&PowerManager.releases==0,"wake lock released again after its timeout");
         cb=fresh();current=cb.mBluetoothGatt;cb.bonded();check(cb.dataCommands==1&&current.discoveries==0,"bonded discovery not queued");
         Applic.runUi();check(current.discoveries==1,"current bonded discovery skipped");
         cb=fresh();first=cb.mBluetoothGatt;cb.bonded();cb.close();Applic.runUi();
@@ -730,7 +748,7 @@ public class DexGattCallback extends SuperGattCallback {
         check(Natives.stored.equals(unnamed.mygetDeviceName()),"SecurityException leaked when persisted name absent");
         unnamed.mActiveDeviceAddress=null;
         check("?".equals(unnamed.mygetDeviceName()),"missing address did not fall back to ?");
-        System.out.println("PASS: Dexcom recovery, quiet/slot timing, auth slots, bond/challenge guards, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
+        System.out.println("PASS: Dexcom recovery, quiet/slot timing, background reconnect without a slot alarm, auth slots, bond/challenge guards, callback lifecycle, concurrent publication/teardown and nonblocking roster snapshots");
     }
 }
 '''
