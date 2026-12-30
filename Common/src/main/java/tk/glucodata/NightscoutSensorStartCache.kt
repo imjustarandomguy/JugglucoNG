@@ -23,6 +23,10 @@ internal object NightscoutSensorStartCache {
     private const val PREF_KEY = "nightscout_sensor_start_accepted"
     internal const val MAX_ENTRIES = 32
     private val lock = Any()
+    private val clearGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    @JvmStatic
+    fun currentGeneration(): Long = clearGeneration.get()
 
     @JvmStatic
     fun isAccepted(context: Context?, httpurl: String?, postdata: ByteArray?): Boolean {
@@ -39,10 +43,10 @@ internal object NightscoutSensorStartCache {
     }
 
     @JvmStatic
-    fun recordAccepted(context: Context?, httpurl: String?, postdata: ByteArray?) {
+    fun recordAccepted(context: Context?, httpurl: String?, postdata: ByteArray?, expectedGeneration: Long = clearGeneration.get()) {
         if (context == null || httpurl.isNullOrBlank() || postdata == null || postdata.isEmpty()) return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        recordAccepted(prefs, httpurl, postdata, System.currentTimeMillis())
+        recordAccepted(prefs, httpurl, postdata, System.currentTimeMillis(), expectedGeneration)
     }
 
     internal fun recordAccepted(
@@ -50,9 +54,11 @@ internal object NightscoutSensorStartCache {
         httpurl: String,
         postdata: ByteArray,
         nowMillis: Long,
+        expectedGeneration: Long = clearGeneration.get(),
     ) {
         val fp = fingerprint(httpurl, postdata)
         synchronized(lock) {
+            if (clearGeneration.get() != expectedGeneration) return
             val entries = parseEntries(prefs.getString(PREF_KEY, null))
             entries[fp] = nowMillis
             val trimmed = if (entries.size > MAX_ENTRIES) {
@@ -76,6 +82,7 @@ internal object NightscoutSensorStartCache {
 
     internal fun clear(prefs: SharedPreferences) {
         synchronized(lock) {
+            clearGeneration.incrementAndGet()
             prefs.edit().remove(PREF_KEY).apply()
         }
     }
