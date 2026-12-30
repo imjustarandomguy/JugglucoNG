@@ -219,17 +219,19 @@ object InsulinReminders {
         nowMillis: Long,
     ): Boolean {
         val singleEntry = listOf(entry)
-        for (minuteOfDay in preset.reminderTimes) {
+        val sortedTimes = JournalInsulinDosing.normalizeReminderTimes(preset.reminderTimes)
+        for (minuteOfDay in sortedTimes) {
             val nextDue = InsulinReminderPolicy.nextOccurrence(nowMillis, minuteOfDay)
-            val prevDue = nextDue - 24L * 60L * 60L * 1000L
-            // Check both the most recent due slot (e.g. reminder already rang or snoozed)
-            // and the upcoming slot (in case entry was logged inside the pre-due window).
-            val candidates = listOf(prevDue, nextDue)
-            for (dueAt in candidates) {
-                val windowStart = InsulinReminderPolicy.windowStart(dueAt, minuteOfDay, preset.reminderTimes)
+            // Use Calendar day subtraction rather than fixed 24h so DST transitions stay aligned.
+            val prevDue = java.util.Calendar.getInstance().apply {
+                timeInMillis = nextDue
+                add(java.util.Calendar.DAY_OF_YEAR, -1)
+            }.timeInMillis
+            val pastHorizonMs = windowMinutesAfter(minuteOfDay, sortedTimes) * 60_000L
+            for (dueAt in listOf(prevDue, nextDue)) {
+                val windowStart = InsulinReminderPolicy.windowStart(dueAt, minuteOfDay, sortedTimes)
                 val windowEnd = maxOf(dueAt, nowMillis) + InsulinReminderPolicy.FUTURE_TOLERANCE_MILLIS
-                val pastHorizonMs = InsulinReminderPolicy.windowMinutesBefore(minuteOfDay, preset.reminderTimes) * 60_000L
-                // Ignore stale past slots whose cycle has already elapsed.
+                // Ignore stale past slots once the next slot's window has taken over.
                 if (nowMillis - dueAt > pastHorizonMs) continue
                 if (entry.timestamp in windowStart..windowEnd &&
                     !InsulinReminderPolicy.shouldNotify(preset, minuteOfDay, dueAt, nowMillis, singleEntry)
@@ -239,6 +241,15 @@ object InsulinReminders {
             }
         }
         return false
+    }
+
+    /** Half the gap from [minuteOfDay] forward to the next reminder time, across midnight. */
+    private fun windowMinutesAfter(minuteOfDay: Int, sortedTimes: List<Int>): Int {
+        val minutesPerDay = 24 * 60
+        val index = sortedTimes.indexOf(minuteOfDay)
+        if (index < 0) return minutesPerDay / 2
+        val next = if (index + 1 < sortedTimes.size) sortedTimes[index + 1] else sortedTimes.first() + minutesPerDay
+        return (next - minuteOfDay) / 2
     }
 
     /** What keeps reminders from arriving as set, for the insulin library to say. */
