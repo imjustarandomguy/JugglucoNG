@@ -1,0 +1,19 @@
+# The topic branches in personal, in merge order (sync-upstream.sh reads this).
+# <branch> [parent=<branch it is stacked on>] [hub]
+#   parent  rebased with --onto the parent's new tip (default: main)
+feat/floating-glucose
+feat/glucose-display
+fix/nightscout
+fix/nightscout-token-log
+fix/restart-after-update
+fix/health-connect
+fix/health-connect-workout-steps
+feat/persistent-low-alarm
+feat/alarm-history
+feat/readings-as-dots
+fix/wear-remove-native-sensor
+fix/glucose-display-conversion
+fix/dexcom-warmup-signal-loss
+feat/quick-treatment-entry
+fix/dexcom-fresh-pairing-keys
+perf/dexcom-no-wear-wake
