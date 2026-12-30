@@ -3,10 +3,12 @@ package tk.glucodata
 import android.app.Application
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.changes.Change
 import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
@@ -30,12 +32,16 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import tk.glucodata.data.HistoryDatabase
+import tk.glucodata.data.journal.JournalEntry
 import tk.glucodata.data.journal.JournalEntryInput
 import tk.glucodata.data.journal.JournalEntrySource
 import tk.glucodata.data.journal.JournalEntryType
 import tk.glucodata.data.journal.JournalIntensity
 import tk.glucodata.data.journal.JournalRepository
 import tk.glucodata.data.journal.JournalRepository.ActivityWrite
+import tk.glucodata.data.prediction.PredictiveSimulationSettings
+import tk.glucodata.data.prediction.buildGlucosePrediction
+import tk.glucodata.ui.GlucosePoint
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -391,6 +397,99 @@ class HealthConnectActivityImporterTests {
         }
     }
 
+    @Test fun stepsImportedFirstCountOnlyWhileNoWorkoutCoversThem() = runBlocking {
+        val stepsKey = "health_connect:steps:walk"
+        val workoutKey = "health_connect:exercise:walk"
+        val stepsStart = now.minusSeconds(600)
+        val journal = mutableMapOf<String, JournalEntryInput>()
+        var workoutChanges = emptyList<Change>()
+        val backend = client { method, arg ->
+            when (method) {
+                "getChangesToken" -> checkNotNull((arg as ChangesTokenRequest).recordTypes.single().simpleName)
+                "readRecords" -> ReadRecordsResponse<Record>(
+                    listOf(steps("walk", 400)).filter { (arg as ReadRecordsRequest<*>).recordType == StepsRecord::class },
+                    null,
+                )
+                "getChanges" -> ChangesResponse(
+                    if (arg == "ExerciseSessionRecord") workoutChanges else emptyList(), arg as String, false, false,
+                )
+                else -> error("Unexpected Health Connect operation $method")
+            }
+        }
+        val importer = HealthConnectActivityImporter(RuntimeEnvironment.getApplication(), backend, prefs)
+        val grants = healthConnectActivityPermissions(
+            setOf(
+                HealthPermission.getReadPermission(StepsRecord::class),
+                HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+            ),
+            supportsBackground = false,
+        )
+        suspend fun sync(vararg changes: Change) {
+            workoutChanges = changes.toList()
+            importer.sync(grants, { true }, { entry, _ ->
+                journal[checkNotNull(entry.sourceRecordId)] = entry
+                ActivityWrite.INSERTED
+            }, now)
+        }
+        fun forecast(entries: Collection<JournalEntryInput> = journal.values): Float = buildGlucosePrediction(
+            history = (9 downTo 0).map {
+                GlucosePoint(value = 150f, time = "", timestamp = stepsStart.toEpochMilli() - it * 300_000L)
+            },
+            journalEntries = entries.map(::saved),
+            insulinPresetsById = emptyMap(),
+            unit = "mg/dl",
+            targetLow = 70f,
+            targetHigh = 180f,
+            settings = PredictiveSimulationSettings(enabled = true, trendMomentumEnabled = false),
+        ).last().value
+        fun workoutAlone() = forecast(listOf(journal.getValue(workoutKey)))
+        fun walk(start: Instant) =
+            UpsertionChange(exercise("walk", ExerciseSessionRecord.EXERCISE_TYPE_WALKING, start = start))
+
+        sync()
+        val stepsAlone = forecast()
+        assertTrue(stepsAlone < 149.9f)
+
+        // The workout arrives after its steps, which stay in the journal.
+        sync(walk(stepsStart))
+        assertEquals(setOf(stepsKey, workoutKey), journal.keys)
+        assertEquals(workoutAlone(), forecast(), 0.001f)
+
+        // Moved away from them, both count.
+        sync(walk(stepsStart.plusSeconds(300)))
+        assertTrue(forecast() < workoutAlone() - 0.1f)
+        sync(walk(stepsStart))
+        assertEquals(workoutAlone(), forecast(), 0.001f)
+
+        // The journal keeps a workout deleted in Health Connect, so it still stands for its steps.
+        sync(DeletionChange("walk"))
+        assertEquals(workoutAlone(), forecast(), 0.001f)
+        journal.remove(workoutKey)
+        assertEquals(stepsAlone, forecast(), 0.001f)
+    }
+
+    /** The journal's row for an imported activity. */
+    private fun saved(input: JournalEntryInput) = JournalEntry(
+        id = 0L,
+        timestamp = input.timestamp,
+        sensorSerial = null,
+        type = input.type,
+        title = input.title,
+        note = input.note,
+        amount = input.amount,
+        glucoseValueMgDl = null,
+        durationMinutes = input.durationMinutes,
+        intensity = input.intensity,
+        insulinPresetId = null,
+        foodId = null,
+        proteinGrams = null,
+        fatGrams = null,
+        source = input.source,
+        sourceRecordId = input.sourceRecordId,
+        createdAt = 0L,
+        updatedAt = 0L,
+    )
+
     class JournalTestApplication : Applic() {
         override fun onCreate() = Unit
     }
@@ -420,10 +519,15 @@ class HealthConnectActivityImporterTests {
         metadata = Metadata.unknownRecordingMethodWithId(id),
     )
 
-    private fun exercise(id: String, type: Int, title: String? = null) = ExerciseSessionRecord(
-        startTime = now.minusSeconds(600),
+    private fun exercise(
+        id: String,
+        type: Int,
+        title: String? = null,
+        start: Instant = now.minusSeconds(600),
+    ) = ExerciseSessionRecord(
+        startTime = start,
         startZoneOffset = null,
-        endTime = now.minusSeconds(300),
+        endTime = start.plusSeconds(300),
         endZoneOffset = null,
         exerciseType = type,
         title = title,
