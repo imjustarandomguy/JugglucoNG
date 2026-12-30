@@ -2853,11 +2853,10 @@ fun SensorCard(
                             )
                         }
                         if (!sensor.isCloneSource && sensor.vendor == SensorVendor.DEXCOM) {
+                            val healthRefreshRev by tk.glucodata.UiRefreshBus.revision.collectAsStateWithLifecycle()
                             val healthReport by produceState<tk.glucodata.data.DexcomSensorHealthAnalyzer.Report?>(
                                 initialValue = null,
-                                key1 = sensor.serial,
-                                key2 = sensor.sensorErrorCode,
-                                key3 = sensor.startMs,
+                                keys = arrayOf(sensor.serial, sensor.sensorErrorCode, sensor.startMs, sensor.expectedEndMs, healthRefreshRev),
                             ) {
                                 value = withContext(Dispatchers.IO) {
                                     tk.glucodata.data.DexcomSensorHealthLoader.load(
@@ -2865,6 +2864,7 @@ fun SensorCard(
                                         serial = sensor.serial,
                                         sensorStartMs = sensor.startMs,
                                         officialEndMs = sensor.officialEndMs,
+                                        expectedEndMs = sensor.expectedEndMs,
                                     )
                                 }
                             }
@@ -2902,16 +2902,18 @@ fun SensorCard(
                                     }
                                     DataRow(stringResource(R.string.dexcom_health_capture_label), captureText)
                                 }
-                                val gapsText = if (report.gapCount24h == 0) {
-                                    stringResource(R.string.dexcom_health_gaps_none)
-                                } else {
-                                    stringResource(
-                                        R.string.dexcom_health_gaps_summary,
-                                        report.gapCount24h,
-                                        report.longestGapMinutes24h,
-                                    )
+                                if (report.verdict != tk.glucodata.data.DexcomSensorHealthAnalyzer.Verdict.COLLECTING) {
+                                    val gapsText = if (report.gapCount24h == 0) {
+                                        stringResource(R.string.dexcom_health_gaps_none)
+                                    } else {
+                                        stringResource(
+                                            R.string.dexcom_health_gaps_summary,
+                                            report.gapCount24h,
+                                            report.longestGapMinutes24h,
+                                        )
+                                    }
+                                    DataRow(stringResource(R.string.dexcom_health_gaps_label), gapsText)
                                 }
-                                DataRow(stringResource(R.string.dexcom_health_gaps_label), gapsText)
                                 if (report.jitterLevel != tk.glucodata.data.DexcomSensorHealthAnalyzer.JitterLevel.UNKNOWN &&
                                     report.medianJitterMgDl != null
                                 ) {

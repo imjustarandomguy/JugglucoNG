@@ -2,6 +2,8 @@ package tk.glucodata
 
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DexcomSensorErrorRecorderTests {
@@ -9,9 +11,39 @@ class DexcomSensorErrorRecorderTests {
     private val hour = 60L * minute
     private val now = 1_797_000_000_000L
 
+    private fun packet(state: Int, info: Int = 0, opcode: Int = 0x4E): ByteArray = ByteArray(19).apply {
+        this[0] = opcode.toByte()
+        this[14] = state.toByte()
+        this[18] = info.toByte()
+    }
+
     @Test
-    fun recordsDeduplicatesWithinBurstAndPrunesPast48Hours() {
+    fun packetClassifierDistinguishesRealSensorErrorsFromBleDelaysWarmupExpiryAndDisplayOnly() {
+        // Real sensor-side error states
+        assertTrue("0x03 excess noise / Brief Sensor Issue", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x03)))
+        assertTrue("0x09 sensor failed", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x09)))
+        assertTrue("0x10 temporary sensor issue", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x10)))
+        assertTrue("0x12 sensor error", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x12)))
+
+        // Non-error states must NEVER be counted as sensor errors
+        assertFalse("0x00 unknown", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x00)))
+        assertFalse("0x01 stopped/expired", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x01)))
+        assertFalse("0x02 warmup", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x02)))
+        assertFalse("0x04 cal request", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x04)))
+        assertFalse("0x05 cal request", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x05)))
+        assertFalse("0x06 OK (even if BLE-delayed or LOW/HIGH)", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x06)))
+        assertFalse("0x07 needs cal", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x07)))
+        assertFalse("0x0E outlier cal", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x0E)))
+        assertFalse("display-only repeat", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x03, info = 0x10)))
+        assertFalse("short packet", DexcomSensorErrorRecorder.isSensorErrorPacket(ByteArray(10)))
+        assertFalse("wrong opcode", DexcomSensorErrorRecorder.isSensorErrorPacket(packet(0x03, opcode = 0x59)))
+    }
+
+    @Test
+    fun recordsDeduplicatesPrunesExpiredSensorsAndSupportsBoundedWindows() {
         val prefs = InMemoryPrefs()
+        // Old sensor that expired > 48h ago should be pruned when a new sensor logs.
+        DexcomSensorErrorRecorder.recordError(prefs, "OLD_SENSOR", now - 60 * hour)
         DexcomSensorErrorRecorder.recordError(prefs, "96375767453", now - 50 * hour)
         DexcomSensorErrorRecorder.recordError(prefs, "96375767453", now - 10 * hour)
         // Within 90s dedup window -> ignored
@@ -20,8 +52,9 @@ class DexcomSensorErrorRecorderTests {
         DexcomSensorErrorRecorder.recordError(prefs, "96375767453", now)
 
         assertEquals(3, DexcomSensorErrorRecorder.countSince(prefs, "96375767453", now - 24 * hour))
-        assertEquals(2, DexcomSensorErrorRecorder.countSince(prefs, "96375767453", now - 3 * hour))
-        assertEquals(0, DexcomSensorErrorRecorder.countSince(prefs, "OTHER", now - 24 * hour))
+        assertEquals(1, DexcomSensorErrorRecorder.countBetween(prefs, "96375767453", now - 12 * hour, now - 4 * hour))
+        assertEquals(0, DexcomSensorErrorRecorder.countSince(prefs, "OLD_SENSOR", 0L))
+        assertFalse("expired sensor key pruned", prefs.contains("dexcom_sensor_errors_OLD_SENSOR"))
     }
 
     private class InMemoryPrefs : SharedPreferences {

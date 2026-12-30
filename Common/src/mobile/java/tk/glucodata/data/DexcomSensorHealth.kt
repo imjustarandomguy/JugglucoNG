@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import tk.glucodata.DexcomSensorErrorRecorder
 import tk.glucodata.Natives
+import tk.glucodata.SensorIdentity
 
 /**
  * Computes a factual Dexcom G7 sensor health and replacement scorecard from stored Room
@@ -15,7 +16,7 @@ import tk.glucodata.Natives
  */
 object DexcomSensorHealthAnalyzer {
     const val SLOT_INTERVAL_MS = 5L * 60L * 1000L
-    const val WARMUP_DURATION_MS = 30L * 60L * 1000L
+    const val DEFAULT_WARMUP_DURATION_MS = 30L * 60L * 1000L
     const val WINDOW_24H_MS = 24L * 60L * 60L * 1000L
     /** > 8 minutes between consecutive readings means at least one missed 5-min Dexcom slot. */
     const val GAP_THRESHOLD_MS = 8L * 60L * 1000L
@@ -62,21 +63,26 @@ object DexcomSensorHealthAnalyzer {
         val isMmol: Boolean,
     )
 
+    internal fun effectiveEndMillis(sensorEndMs: Long, nowMs: Long): Long =
+        if (sensorEndMs in 1L until nowMs) sensorEndMs else nowMs
+
     fun analyze(
         samples: List<Sample>,
         sensorStartMs: Long,
-        officialEndMs: Long,
+        sensorEndMs: Long,
         nowMs: Long,
         sensorErrors24h: Int,
         isMmol: Boolean,
+        warmupDurationMs: Long = DEFAULT_WARMUP_DURATION_MS,
     ): Report {
         val valid = samples
             .filter { it.timestamp > 0L && it.timestamp <= nowMs + 60_000L && it.valueMgDl.isFinite() && it.valueMgDl > 20f }
             .sortedBy { it.timestamp }
 
-        val effectiveEndMs = if (officialEndMs in 1L until nowMs) officialEndMs else nowMs
+        val effectiveEndMs = effectiveEndMillis(sensorEndMs, nowMs)
+        val warmupMs = if (warmupDurationMs > 0L) warmupDurationMs else DEFAULT_WARMUP_DURATION_MS
         val postWarmupStart = when {
-            sensorStartMs > 0L -> sensorStartMs + WARMUP_DURATION_MS
+            sensorStartMs > 0L -> sensorStartMs + warmupMs
             valid.isNotEmpty() -> valid.first().timestamp
             else -> effectiveEndMs
         }
@@ -86,7 +92,7 @@ object DexcomSensorHealthAnalyzer {
         val samplesLifetime = valid.filter { it.timestamp in postWarmupStart..effectiveEndMs }
 
         val expected24h = expectedSlotCount(window24Start, effectiveEndMs)
-        val received24h = distinctSlotCount(samples24h, window24Start)
+        val received24h = distinctSlotCount(samples24h, window24Start).coerceAtMost(expected24h)
         val capture24h = if (expected24h >= MIN_SLOTS_FOR_VERDICT) {
             ((received24h.toDouble() / expected24h.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
         } else {
@@ -94,7 +100,7 @@ object DexcomSensorHealthAnalyzer {
         }
 
         val expectedLife = expectedSlotCount(postWarmupStart, effectiveEndMs)
-        val receivedLife = distinctSlotCount(samplesLifetime, postWarmupStart)
+        val receivedLife = distinctSlotCount(samplesLifetime, postWarmupStart).coerceAtMost(expectedLife)
         val captureLife = if (expectedLife >= MIN_SLOTS_FOR_VERDICT) {
             ((receivedLife.toDouble() / expectedLife.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
         } else {
@@ -150,7 +156,7 @@ object DexcomSensorHealthAnalyzer {
 
     private fun expectedSlotCount(startMs: Long, endMs: Long): Int {
         if (endMs <= startMs) return 0
-        return ((endMs - startMs) / SLOT_INTERVAL_MS).toInt() + 1
+        return ((endMs - startMs) / SLOT_INTERVAL_MS).toInt()
     }
 
     private fun distinctSlotCount(samples: List<Sample>, anchorStartMs: Long): Int {
@@ -170,7 +176,6 @@ object DexcomSensorHealthAnalyzer {
         }
         var count = 0
         var longest = 0L
-        // Leading gap from window start to first sample
         val leading = samples.first().timestamp - windowStartMs
         if (leading > GAP_THRESHOLD_MS) {
             count++
@@ -183,7 +188,6 @@ object DexcomSensorHealthAnalyzer {
                 longest = maxOf(longest, delta)
             }
         }
-        // Trailing gap from last sample to window end
         val trailing = windowEndMs - samples.last().timestamp
         if (trailing > GAP_THRESHOLD_MS) {
             count++
@@ -222,26 +226,42 @@ object DexcomSensorHealthLoader {
         serial: String,
         sensorStartMs: Long,
         officialEndMs: Long,
+        expectedEndMs: Long = 0L,
         nowMs: Long = System.currentTimeMillis(),
     ): DexcomSensorHealthAnalyzer.Report? {
         if (serial.isBlank()) return null
         val dao = HistoryDatabase.getInstance(context).historyDao()
-        val queryStart = if (sensorStartMs > 0L) sensorStartMs else (nowMs - 15L * 24L * 60L * 60L * 1000L)
-        val rows = runCatching { dao.getReadingsSinceForSensor(serial, queryStart) }.getOrDefault(emptyList())
+        val queryStart = if (sensorStartMs > 0L) sensorStartMs else (nowMs - 16L * 24L * 60L * 60L * 1000L)
+        val serials = runCatching { SensorIdentity.resolveRoomQuerySensorIds(serial) }
+            .getOrDefault(listOf(serial))
+            .ifEmpty { listOf(serial) }
+        val rows = runCatching { dao.getReadingsSinceForSensors(serials, queryStart) }.getOrDefault(emptyList())
         val samples = rows.map { DexcomSensorHealthAnalyzer.Sample(it.timestamp, it.value) }
-        val errors24h = DexcomSensorErrorRecorder.countSince(
-            context,
-            serial,
-            nowMs - DexcomSensorHealthAnalyzer.WINDOW_24H_MS,
+
+        // Preserve the 12-hour Dexcom G7 grace period (expectedEndMs > officialEndMs).
+        val sensorEndMs = maxOf(expectedEndMs, officialEndMs)
+        val effectiveEndMs = DexcomSensorHealthAnalyzer.effectiveEndMillis(sensorEndMs, nowMs)
+        val errors24h = DexcomSensorErrorRecorder.countBetween(
+            context = context,
+            serial = serial,
+            startMillis = effectiveEndMs - DexcomSensorHealthAnalyzer.WINDOW_24H_MS,
+            endMillis = effectiveEndMs,
         )
+        val warmupMinutes = runCatching { Natives.getSensorWarmupMinutesByName(serial) }.getOrDefault(0)
+        val warmupDurationMs = if (warmupMinutes > 0) {
+            warmupMinutes * 60_000L
+        } else {
+            DexcomSensorHealthAnalyzer.DEFAULT_WARMUP_DURATION_MS
+        }
         val isMmol = runCatching { Natives.getunit() == 1 }.getOrDefault(false)
         return DexcomSensorHealthAnalyzer.analyze(
             samples = samples,
             sensorStartMs = sensorStartMs,
-            officialEndMs = officialEndMs,
+            sensorEndMs = sensorEndMs,
             nowMs = nowMs,
             sensorErrors24h = errors24h,
             isMmol = isMmol,
+            warmupDurationMs = warmupDurationMs,
         )
     }
 }

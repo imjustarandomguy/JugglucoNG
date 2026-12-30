@@ -1028,7 +1028,10 @@ private    void getdata(byte[] value) {
                     }
                 }
                 if (status != DEXCOM_RESULT_DISPLAY_ONLY) {
-                    if (res == 0L && !lastDataInvalidDuringWarmup) {
+                    if (!Applic.isWearable &&
+                            status != DEXCOM_RESULT_WARMUP &&
+                            !lastDataInvalidDuringWarmup &&
+                            DexcomSensorErrorRecorder.isSensorErrorPacket(value)) {
                         DexcomSensorErrorRecorder.recordError(Applic.app, SerialNumber, timmsec);
                     }
                     handleGlucoseResult(res, newtime);
