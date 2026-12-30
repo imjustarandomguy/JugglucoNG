@@ -2,10 +2,10 @@ package tk.glucodata
 
 import android.util.Log
 import java.util.TreeMap
+import tk.glucodata.ui.util.GlucoseFormatter
 
 object NotificationHistorySource {
     private const val TAG = "NotifyHistory"
-    private const val MGDL_PER_MMOL = 18.0182f
 
     @JvmStatic
     fun resolveSensorSerial(preferredSerial: String? = null): String? {
@@ -88,6 +88,24 @@ object NotificationHistorySource {
         return emptyList()
     }
 
+    /**
+     * Native `[time_sec, auto_mgdl*10, raw_mgdl*10, ...]` triples as display points.
+     *
+     * Converted exactly like the phone's Room rows ([GlucoseFormatter.displayFromMgDl]),
+     * so a companion device shows the phone's number: 100 mg/dL is 5.6, where
+     * dividing by 18.0182 would give 5.5.
+     */
+    internal fun pointsFromNativeHistory(
+        history: LongArray,
+        isMmol: Boolean,
+        wearSealedSerial: String? = null
+    ): List<GlucosePoint> = nativePoints(
+        history = history,
+        isMmol = isMmol,
+        sensorId = wearSealedSerial ?: "",
+        wear = wearSealedSerial != null
+    )
+
     internal fun nativePoints(
         history: LongArray, isMmol: Boolean, sensorId: String, wear: Boolean,
     ): List<GlucosePoint> {
@@ -96,14 +114,12 @@ object NotificationHistorySource {
             if (i + 2 >= history.size) break
 
             val timestamp = history[i] * 1000L
-            var value = history[i + 1] / 10f
-            var rawValue = history[i + 2] / 10f
-            if (value <= 0f && rawValue <= 0f) continue
+            val valueMgdl = history[i + 1] / 10f
+            val rawValueMgdl = history[i + 2] / 10f
+            if (valueMgdl <= 0f && rawValueMgdl <= 0f) continue
 
-            if (isMmol) {
-                value /= MGDL_PER_MMOL
-                rawValue /= MGDL_PER_MMOL
-            }
+            val value = GlucoseFormatter.displayFromMgDl(valueMgdl, isMmol)
+            val rawValue = GlucoseFormatter.displayFromMgDl(rawValueMgdl, isMmol)
 
             val candidate = GlucosePoint(timestamp, value, rawValue)
             // The JNI array is per sensor. Keep that identity when the chart
@@ -111,7 +127,7 @@ object NotificationHistorySource {
             candidate.sensorSerial = sensorId
             if (wear) {
                 WearSealedDisplayStore.lookup(sensorId, timestamp)?.let { sealed ->
-                    candidate.sealedDisplayValue = if (isMmol) sealed.displayMgdl / MGDL_PER_MMOL else sealed.displayMgdl
+                    candidate.sealedDisplayValue = GlucoseFormatter.displayFromMgDl(sealed.displayMgdl, isMmol)
                     candidate.sealedDisplayViewMode = sealed.viewMode
                 }
             }
