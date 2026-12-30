@@ -88,27 +88,25 @@ object DexcomSensorHealthAnalyzer {
         }
 
         val window24Start = maxOf(postWarmupStart, effectiveEndMs - WINDOW_24H_MS)
-        val samples24h = valid.filter { it.timestamp in window24Start..effectiveEndMs }
-        val samplesLifetime = valid.filter { it.timestamp in postWarmupStart..effectiveEndMs }
+        // Use half-open (start, end] windows so an exact 5-min cadence produces at most
+        // expectedSlotCount samples instead of an extra boundary fencepost.
+        val samples24h = valid.filter { it.timestamp > window24Start && it.timestamp <= effectiveEndMs }
+        val samplesLifetime = valid.filter { it.timestamp > postWarmupStart && it.timestamp <= effectiveEndMs }
+
+        val (gapCount24h, longestGapMs24h) = computeGaps(samples24h, window24Start, effectiveEndMs)
+        val longestGapMinutes24h = (longestGapMs24h / 60_000L).toInt()
 
         val expected24h = expectedSlotCount(window24Start, effectiveEndMs)
         val received24h = distinctSlotCount(samples24h, window24Start).coerceAtMost(expected24h)
-        val capture24h = if (expected24h >= MIN_SLOTS_FOR_VERDICT) {
-            ((received24h.toDouble() / expected24h.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-        } else {
-            null
+        val capture24h = capturePercent(received24h, expected24h)?.let { pct ->
+            if (gapCount24h > 0) pct.coerceAtMost(99) else pct
         }
 
         val expectedLife = expectedSlotCount(postWarmupStart, effectiveEndMs)
         val receivedLife = distinctSlotCount(samplesLifetime, postWarmupStart).coerceAtMost(expectedLife)
-        val captureLife = if (expectedLife >= MIN_SLOTS_FOR_VERDICT) {
-            ((receivedLife.toDouble() / expectedLife.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-        } else {
-            null
+        val captureLife = capturePercent(receivedLife, expectedLife)?.let { pct ->
+            if (capture24h != null && capture24h < 100) pct.coerceAtMost(99) else pct
         }
-
-        val (gapCount24h, longestGapMs24h) = computeGaps(samples24h, window24Start, effectiveEndMs)
-        val longestGapMinutes24h = (longestGapMs24h / 60_000L).toInt()
 
         val medianJitter = computeMedianSecondDifferenceMgDl(samples24h)
         val jitterLevel = when {
@@ -153,6 +151,14 @@ object DexcomSensorHealthAnalyzer {
         } else {
             "±${medianJitterMgDl.roundToInt()}"
         }
+
+    private fun capturePercent(received: Int, expected: Int): Int? {
+        if (expected < MIN_SLOTS_FOR_VERDICT) return null
+        if (received >= expected) return 100
+        return ((received.toDouble() / expected.toDouble()) * 100.0)
+            .roundToInt()
+            .coerceIn(0, 99)
+    }
 
     private fun expectedSlotCount(startMs: Long, endMs: Long): Int {
         if (endMs <= startMs) return 0
