@@ -55,6 +55,11 @@ object PreBolusTimer {
     private const val PROGRESS_NOTIFICATION_ID = 81491
     private const val ALERT_NOTIFICATION_ID = 81492
     private const val URI_SCHEME = "tk.glucodata.pre-bolus-timer"
+    private const val EXPIRED_RESTORE_ALERT_GRACE_MS = 5L * 60_000L
+    private const val ALARM_EARLY_TOLERANCE_MS = 5_000L
+    private const val CARB_CANCEL_PRE_START_GRACE_MS = 60_000L
+    private const val PROGRESS_TIMEOUT_SLACK_MS = 60_000L
+    private const val MGDL_PER_MMOLL = 18.0182f
 
     internal const val ACTION_COMPLETE = "tk.glucodata.pre_bolus_timer.COMPLETE"
     internal const val ACTION_EXTEND = "tk.glucodata.pre_bolus_timer.EXTEND"
@@ -70,30 +75,38 @@ object PreBolusTimer {
 
     /** Restores any still-running timer after app/process startup. */
     @JvmStatic
-    fun restoreIfActive(context: Context) {
+    fun restoreIfActive(context: Context, nowMillis: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
-        val now = System.currentTimeMillis()
         val stored = loadFromPrefs(app) ?: return
-        if (stored.isExpired(now)) {
-            clearState(app)
+        if (stored.isExpired(nowMillis)) {
+            if (nowMillis - stored.endsAtMillis <= EXPIRED_RESTORE_ALERT_GRACE_MS) {
+                // Cold-start alarm delivery runs Applic.onCreate() before BroadcastReceiver.onReceive().
+                // Deliver the completion alert here idempotently so the user never loses it.
+                synchronized(stateLock) { _activeTimer.value = stored }
+                finishWithAlert(app, stored, earlyReason = null)
+            } else {
+                cancel(app)
+            }
             return
         }
         synchronized(stateLock) {
             _activeTimer.value = stored
         }
         armAlarm(app, stored.endsAtMillis)
-        postProgressNotification(app, stored)
+        postProgressNotification(app, stored, nowMillis)
         startGlucoseWatcher(app)
     }
 
     /** Starts (or replaces) the pre-bolus countdown timer for a newly logged rapid bolus. */
     @JvmStatic
+    @JvmOverloads
     fun start(
         context: Context,
         durationMinutes: Int,
         doseUnits: Float,
         presetName: String,
         accentColorArgb: Int,
+        doseTimestampMillis: Long = System.currentTimeMillis(),
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         val app = context.applicationContext
@@ -104,23 +117,31 @@ object PreBolusTimer {
         val isMmol = runCatching { Natives.getunit() == 1 }.getOrDefault(false)
         val targetLow = runCatching { Natives.targetlow() }.getOrDefault(0f)
         val floorMgDl = PreBolusTimerPolicy.resolveEatEarlyFloorMgDl(targetLow, isMmol)
+        val anchorStart = doseTimestampMillis.coerceAtMost(nowMillis)
+        val endsAt = anchorStart + clampedMinutes * 60_000L
         val timer = ActivePreBolusTimer(
-            startedAtMillis = nowMillis,
-            endsAtMillis = nowMillis + clampedMinutes * 60_000L,
+            startedAtMillis = anchorStart,
+            endsAtMillis = endsAt,
             durationMinutes = clampedMinutes,
             doseUnits = doseUnits,
             presetName = presetName.trim(),
             accentColorArgb = accentColorArgb,
             eatEarlyFloorMgDl = floorMgDl,
         )
+        if (timer.isExpired(nowMillis)) {
+            cancel(app)
+            postAlertNotification(app, timer, earlyReason = null)
+            return
+        }
         synchronized(stateLock) {
             saveToPrefs(app, timer)
             _activeTimer.value = timer
         }
         cancelNotification(app, ALERT_NOTIFICATION_ID)
         armAlarm(app, timer.endsAtMillis)
-        postProgressNotification(app, timer)
+        postProgressNotification(app, timer, nowMillis)
         startGlucoseWatcher(app)
+        scope.launch { evaluateCurrentSnapshot(app) }
         Log.i(LOG_ID, "started ${clampedMinutes}m pre-bolus timer for ${PreBolusTimerPolicy.formatCompactUnits(doseUnits)}U ${timer.presetName}")
     }
 
@@ -139,7 +160,7 @@ object PreBolusTimer {
             next
         }
         armAlarm(app, updated.endsAtMillis)
-        postProgressNotification(app, updated)
+        postProgressNotification(app, updated, nowMillis)
         startGlucoseWatcher(app)
         Log.i(LOG_ID, "extended pre-bolus timer by +${PreBolusTimerPolicy.EXTEND_MINUTES}m")
     }
@@ -153,14 +174,24 @@ object PreBolusTimer {
         cancelNotification(app, PROGRESS_NOTIFICATION_ID)
     }
 
-    /** Auto-cancels an active pre-bolus countdown once carbs are logged. */
+    /**
+     * Auto-cancels an active pre-bolus countdown once carbs are logged for the current meal.
+     * Historical/backdated carb entries (from before the bolus was logged) are ignored so
+     * delayed Nightscout/Clone/Health Connect syncs never cancel a live pre-bolus wait.
+     */
     @JvmStatic
-    fun onCarbsLogged(context: Context) {
+    @JvmOverloads
+    fun onCarbsLogged(
+        context: Context,
+        carbTimestampMillis: Long = System.currentTimeMillis(),
+    ) {
         val app = context.applicationContext
-        val hadActive = synchronized(stateLock) {
-            _activeTimer.value != null || loadFromPrefs(app) != null
+        val active = synchronized(stateLock) {
+            _activeTimer.value ?: loadFromPrefs(app)
+        } ?: return
+        if (carbTimestampMillis < active.startedAtMillis - CARB_CANCEL_PRE_START_GRACE_MS) {
+            return
         }
-        if (!hadActive) return
         cancel(app)
         cancelNotification(app, ALERT_NOTIFICATION_ID)
         Log.i(LOG_ID, "cancelled pre-bolus timer after carbs logged")
@@ -217,15 +248,22 @@ object PreBolusTimer {
         return decision
     }
 
-    private fun onAlarmComplete(app: Context) {
+    private fun onAlarmComplete(app: Context, nowMillis: Long = System.currentTimeMillis()) {
         val timer = synchronized(stateLock) { _activeTimer.value ?: loadFromPrefs(app) } ?: return
+        // Stale alarm racing with "+5 min" extend or early inexact delivery: re-arm instead of alerting early.
+        if (nowMillis + ALARM_EARLY_TOLERANCE_MS < timer.endsAtMillis) {
+            armAlarm(app, timer.endsAtMillis)
+            return
+        }
         finishWithAlert(app, timer, earlyReason = null)
     }
 
     private fun finishWithAlert(app: Context, timer: ActivePreBolusTimer, earlyReason: String?) {
         val cleared = synchronized(stateLock) {
             val current = _activeTimer.value ?: loadFromPrefs(app) ?: return@synchronized false
-            if (current.startedAtMillis != timer.startedAtMillis) return@synchronized false
+            if (current.startedAtMillis != timer.startedAtMillis || current.endsAtMillis != timer.endsAtMillis) {
+                return@synchronized false
+            }
             clearStateLocked(app)
             true
         }
@@ -241,29 +279,32 @@ object PreBolusTimer {
             glucoseWatcherJob = scope.launch {
                 UiRefreshBus.events.collect { event ->
                     if (event != UiRefreshBus.Event.DataChanged) return@collect
-                    val timer = synchronized(stateLock) { _activeTimer.value }
-                    if (timer == null) {
-                        stopGlucoseWatcherLocked()
-                        return@collect
+                    val shouldContinue = synchronized(stateLock) {
+                        if (_activeTimer.value == null) {
+                            stopGlucoseWatcherLocked()
+                            false
+                        } else {
+                            true
+                        }
                     }
-                    val snapshot = runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull()
-                        ?: return@collect
-                    val mgdl = if (snapshot.sharedMgdl > 0) {
-                        snapshot.sharedMgdl.toFloat()
-                    } else if (snapshot.isMmol) {
-                        snapshot.primaryValue * 18.0182f
-                    } else {
-                        snapshot.primaryValue
-                    }
-                    evaluateLiveReading(
-                        context = app,
-                        glucoseMgDl = mgdl,
-                        rateMgDlPerMin = snapshot.rate.takeIf { it.isFinite() },
-                        readingTimeMillis = snapshot.timeMillis,
-                    )
+                    if (!shouldContinue) return@collect
+                    evaluateCurrentSnapshot(app)
                 }
             }
         }
+    }
+
+    private fun evaluateCurrentSnapshot(app: Context) {
+        val snapshot = runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull() ?: return
+        val primary = snapshot.primaryValue
+        if (!primary.isFinite() || primary <= 0.1f) return
+        val mgdl = if (snapshot.isMmol) primary * MGDL_PER_MMOLL else primary
+        evaluateLiveReading(
+            context = app,
+            glucoseMgDl = mgdl,
+            rateMgDlPerMin = snapshot.rate.takeIf { it.isFinite() },
+            readingTimeMillis = snapshot.timeMillis,
+        )
     }
 
     private fun stopGlucoseWatcherLocked() {
@@ -317,7 +358,7 @@ object PreBolusTimer {
         )
     }
 
-    private fun postProgressNotification(app: Context, timer: ActivePreBolusTimer) {
+    private fun postProgressNotification(app: Context, timer: ActivePreBolusTimer, nowMillis: Long) {
         val manager = notificationManager(app) ?: return
         ensureChannels(app, manager)
         val doseSummary = doseSummaryText(app, timer)
@@ -327,6 +368,7 @@ object PreBolusTimer {
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val timeoutMs = timer.remainingMillis(nowMillis) + PROGRESS_TIMEOUT_SLACK_MS
         val builder = NotificationCompat.Builder(app, PROGRESS_CHANNEL_ID)
             .setSmallIcon(R.drawable.novalue)
             .setContentTitle(app.getString(R.string.pre_bolus_notification_title, doseSummary))
@@ -339,6 +381,7 @@ object PreBolusTimer {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
+            .setTimeoutAfter(timeoutMs)
             .setColor(timer.accentColorArgb)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .addAction(

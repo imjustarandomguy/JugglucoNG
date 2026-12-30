@@ -387,7 +387,7 @@ class JournalRepository {
         }
         if (existing == null && entity.entryType == JournalEntryType.CARBS.storageValue) {
             tk.glucodata.Applic.app?.let { app ->
-                tk.glucodata.journal.PreBolusTimer.onCarbsLogged(app)
+                tk.glucodata.journal.PreBolusTimer.onCarbsLogged(app, entity.timestamp)
             }
         }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {

@@ -800,11 +800,15 @@ fun JournalEntrySheet(
                             showCaption = draft.amountSuggested
                         )
                     }
-                    if (existingEntry == null && selectedInsulinPreset?.countsTowardIob == true) {
+                    val showPreBolusSelector = existingEntry == null &&
+                        selectedInsulinPreset?.countsTowardIob == true &&
+                        !draft.pairWithDose &&
+                        (openedAtMillis - draft.timestamp) in (-5L * 60_000L)..(20L * 60_000L)
+                    if (showPreBolusSelector) {
                         journalSheetItem(formFocus, key = "insulin_pre_bolus_timer") {
                             JournalPreBolusTimerSelector(
                                 selectedMinutes = preBolusMinutes,
-                                accentColor = Color(selectedInsulinPreset.accentColor),
+                                accentColor = Color(selectedInsulinPreset!!.accentColor),
                                 onSelectMinutes = { preBolusMinutes = it }
                             )
                         }
@@ -1026,9 +1030,11 @@ fun JournalEntrySheet(
                     onClick = {
                         if (saveEnabled) {
                             val selectedTimerMinutes = preBolusMinutes
+                            val hasPairedCarbs = saveInputs.any { it.type == JournalEntryType.CARBS }
                             if (selectedTimerMinutes != null &&
                                 existingEntry == null &&
                                 draft.type == JournalEntryType.INSULIN &&
+                                !hasPairedCarbs &&
                                 selectedInsulinPreset?.countsTowardIob == true
                             ) {
                                 val savedDose = saveInputs.firstOrNull { it.type == JournalEntryType.INSULIN }
@@ -1040,6 +1046,7 @@ fun JournalEntrySheet(
                                         doseUnits = units,
                                         presetName = selectedInsulinPreset.displayName.ifBlank { savedDose.title },
                                         accentColorArgb = selectedInsulinPreset.accentColor,
+                                        doseTimestampMillis = savedDose.timestamp,
                                     )
                                 }
                             }
