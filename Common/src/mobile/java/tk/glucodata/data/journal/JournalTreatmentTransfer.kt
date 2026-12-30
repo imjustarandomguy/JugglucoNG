@@ -177,7 +177,7 @@ object JournalTreatmentTransfer {
         // Custom and older presets may have no recorded insulin profile.
         ?: (preset?.countsTowardIob == false)
 
-    private fun isBasalProfile(profileId: String?): Boolean? =
+    internal fun isBasalProfile(profileId: String?): Boolean? =
         when (JournalBuiltInCurveProfile.fromStorage(profileId)) {
             JournalBuiltInCurveProfile.LONG_BASAL_GENERIC,
             JournalBuiltInCurveProfile.NPH,

@@ -4182,4 +4182,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_accessibility_service_desc">Lets the floating glucose be tapped over the status bar. Does not read the screen.</string>
     <string name="floating_restricted_settings_hint">If Android says “Restricted setting”: in App info, tap ⋮ → Allow restricted settings, then turn the service on.</string>
     <string name="floating_open_app_info">App info</string>
+    <string name="floating_details_hours_ago">%1$dh ago</string>
+    <string name="floating_details_hours_minutes_ago">%1$dh %2$dm ago</string>
 </resources>

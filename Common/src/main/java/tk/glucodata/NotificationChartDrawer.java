@@ -2001,10 +2001,29 @@ public class NotificationChartDrawer {
                 peerSeries, model, predictionBatch);
     }
 
+    public static Bitmap drawChartWithPredictionAndMarkers(Context context, List<GlucosePoint> data, int widthHint,
+            int heightHint, boolean isMmol, int viewMode, boolean showTargetRange, boolean hasCalibration,
+            boolean compactMode, String calibrationSensorId, long durationMs,
+            List<NotificationChartMarker> markers) {
+        return drawChartInternal(context, data, widthHint, heightHint, isMmol, viewMode, showTargetRange,
+                hasCalibration, compactMode, calibrationSensorId, durationMs, true,
+                Collections.emptyList(), null, null, markers);
+    }
+
     private static Bitmap drawChartInternal(Context context, List<GlucosePoint> data, int widthHint, int heightHint,
             boolean isMmol, int viewMode, boolean showTargetRange, boolean hasCalibration, boolean compactMode,
             String calibrationSensorId, long durationMs, boolean showPredictionOverlay, List<PeerSeries> peerSeries,
             tk.glucodata.chart.HistoryChartModel model, NotificationPredictionBatch predictionBatch) {
+        return drawChartInternal(context, data, widthHint, heightHint, isMmol, viewMode, showTargetRange,
+                hasCalibration, compactMode, calibrationSensorId, durationMs, showPredictionOverlay,
+                peerSeries, model, predictionBatch, null);
+    }
+
+    private static Bitmap drawChartInternal(Context context, List<GlucosePoint> data, int widthHint, int heightHint,
+            boolean isMmol, int viewMode, boolean showTargetRange, boolean hasCalibration, boolean compactMode,
+            String calibrationSensorId, long durationMs, boolean showPredictionOverlay, List<PeerSeries> peerSeries,
+            tk.glucodata.chart.HistoryChartModel model, NotificationPredictionBatch predictionBatch,
+            List<NotificationChartMarker> markers) {
         // When a resolved model drives the primary line, the auto/raw lanes are
         // only ever the source lanes behind a calibration. Without one they
         // would be the main line, and the model already is.
@@ -2884,6 +2903,22 @@ public class NotificationChartDrawer {
                         yRange,
                         true);
             }
+        }
+
+        if (markers != null && !markers.isEmpty() && chartDuration > 0L && chartWidth > 0f) {
+            NotificationChartMarkerRenderer.drawMarkers(
+                    canvas,
+                    markers,
+                    startTime,
+                    chartDuration,
+                    chartLeft,
+                    chartRight,
+                    chartTop,
+                    chartBottom,
+                    isCollapsed,
+                    isDark,
+                    dm.density,
+                    textPaint.getTypeface());
         }
 
         return bitmap;

@@ -3860,4 +3860,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_accessibility_service_desc">Permet de toucher le glucose flottant au-dessus de la barre d\'état. Ne lit pas l\'écran.</string>
     <string name="floating_restricted_settings_hint">Si Android indique « Paramètre restreint » : dans Infos sur l\'appli, touchez ⋮ → Autoriser les paramètres restreints, puis activez le service.</string>
     <string name="floating_open_app_info">Infos sur l\'appli</string>
+    <string name="floating_details_hours_ago">il y a %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">il y a %1$d h %2$d min</string>
 </resources>

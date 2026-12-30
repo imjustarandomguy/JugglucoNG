@@ -3880,4 +3880,6 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="floating_accessibility_service_desc">Yüzen glikozun durum çubuğunun üstünde dokunulabilmesini sağlar. Ekranı okumaz.</string>
     <string name="floating_restricted_settings_hint">Android “Kısıtlanmış ayar” diyorsa: Uygulama bilgilerinde ⋮ → Kısıtlanmış ayarlara izin ver seçeneğine dokunun, ardından hizmeti açın.</string>
     <string name="floating_open_app_info">Uygulama bilgileri</string>
+    <string name="floating_details_hours_ago">%1$d sa önce</string>
+    <string name="floating_details_hours_minutes_ago">%1$d sa %2$d dk önce</string>
 </resources>

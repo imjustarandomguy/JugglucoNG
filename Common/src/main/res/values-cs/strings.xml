@@ -3951,4 +3951,6 @@ Stlačením OK se v tomto telefonu vytvoří připojení a zobrazí se QR kód, 
     <string name="voice_sensor_connection_sound">Zvuk při připojení senzoru</string>
     <string name="wear_medtrum_setup_rejected">Příprava senzoru Medtrum %1$s se nezdařila. Hodinky podporují pouze jedno nastavení Medtrum. Pokud již starý vysílač nepoužíváte, podržte jej v části Senzory na hodinkách a vyberte možnost Zapomenout. Tím se z hodinek odstraní i jeho naměřené hodnoty. Poté to zkuste znovu.</string>
     <string name="wear_sensor_setup_rejected">Senzor %1$s se nepodařilo připravit. Zkontrolujte jeho nastavení v hodinkách a zkuste to znovu.</string>
+    <string name="floating_details_hours_ago">před %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">před %1$d h %2$d min</string>
 </resources>
