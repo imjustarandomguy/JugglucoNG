@@ -1,6 +1,9 @@
 package tk.glucodata
 
 import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -62,5 +65,31 @@ class HealthConnectNativeRecordTests {
             "a cursor behind the new window start clamps to 0 (from pollstart), never wraps",
             rebase.contains("std::clamp<int64_t>(moved, 0, UINT16_MAX)"),
         )
+        // What is refilled below the cursor was exported from the old window: not late.
+        assertTrue(rebase.indexOf("HealthConnectSentSlots::rebased(getsensordir(), info->healthconnectiter);") > moved)
+    }
+
+    /** Runs the production bookkeeping against a sensor in memory (requires a host C++ compiler). */
+    @Test
+    fun aReadingBehindTheCursorIsSentOnceAndNothingElseAgain() {
+        val directory = Files.createTempDirectory("healthconnect-sent-test").toFile()
+        try {
+            val binary = File(directory, "test").path
+            val source = File(repoRoot(), "Common/src/test/resources/native/healthconnect_sent_slots.cpp").path
+            val headers = File(repoRoot(), "Common/src/main/cpp").path
+            run(directory, listOf(System.getenv("CXX") ?: "c++", "-std=c++17", "-I$headers", source, "-o", binary))
+            run(directory, listOf(binary, File(directory, "sensors").path))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun run(directory: File, command: List<String>) {
+        val log = File(directory, "output.log")
+        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log).start()
+        val completed = process.waitFor(60, TimeUnit.SECONDS)
+        if (!completed) process.destroyForcibly()
+        assertTrue("Timed out: $command", completed)
+        assertEquals(log.readText(), 0, process.exitValue())
     }
 }
