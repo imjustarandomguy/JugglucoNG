@@ -2856,7 +2856,7 @@ fun SensorCard(
                             val healthRefreshRev by tk.glucodata.UiRefreshBus.revision.collectAsStateWithLifecycle()
                             val healthReport by produceState<tk.glucodata.data.DexcomSensorHealthAnalyzer.Report?>(
                                 initialValue = null,
-                                keys = arrayOf(sensor.serial, sensor.sensorErrorCode, sensor.startMs, sensor.expectedEndMs, healthRefreshRev),
+                                keys = arrayOf<Any?>(sensor.serial, sensor.sensorErrorCode, sensor.startMs, sensor.expectedEndMs, healthRefreshRev),
                             ) {
                                 value = withContext(Dispatchers.IO) {
                                     tk.glucodata.data.DexcomSensorHealthLoader.load(
