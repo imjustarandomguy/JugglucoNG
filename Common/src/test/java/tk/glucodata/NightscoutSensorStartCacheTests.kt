@@ -24,12 +24,17 @@ class NightscoutSensorStartCacheTests {
     }
 
     @Test
-    fun clearAllowsResendAfterUploaderReset() {
+    fun clearAllowsResendAfterUploaderResetAndIgnoresStaleInFlightRecord() {
         val prefs = InMemoryPrefs()
-        NightscoutSensorStartCache.recordAccepted(prefs, v3Url, payloadA, nowMillis = 1_000L)
+        val generationBeforeClear = NightscoutSensorStartCache.currentGeneration()
+        NightscoutSensorStartCache.recordAccepted(prefs, v3Url, payloadA, nowMillis = 1_000L, expectedGeneration = generationBeforeClear)
         assertTrue(NightscoutSensorStartCache.isAccepted(prefs, v3Url, payloadA))
 
         NightscoutSensorStartCache.clear(prefs)
+        assertFalse(NightscoutSensorStartCache.isAccepted(prefs, v3Url, payloadA))
+
+        // Simulated in-flight HTTP 200 completing after reset must not repopulate the cache.
+        NightscoutSensorStartCache.recordAccepted(prefs, v3Url, payloadA, nowMillis = 2_000L, expectedGeneration = generationBeforeClear)
         assertFalse(NightscoutSensorStartCache.isAccepted(prefs, v3Url, payloadA))
     }
 
