@@ -87,6 +87,27 @@ class FloatingDetailsJournalSummaryTests {
                 presets,
             )
         )
+        assertFalse(
+            "recorded basal curve profile overrides preset flag",
+            FloatingDetailsJournalSummary.isRapidActingInsulin(
+                entry(8, now, JournalEntryType.INSULIN, 18f, presetId = 1L, curveProfileId = JournalBuiltInCurveProfile.GLARGINE_U100.storageValue),
+                presets,
+            )
+        )
+        assertFalse(
+            "deleted custom preset with no curve profile is not guessed rapid",
+            FloatingDetailsJournalSummary.isRapidActingInsulin(
+                entry(9, now, JournalEntryType.INSULIN, 18f, title = "Custom Basal", presetId = 999L, curveProfileId = null),
+                presets,
+            )
+        )
+        assertFalse(
+            "unlinked entry with basal keyword is excluded",
+            FloatingDetailsJournalSummary.isRapidActingInsulin(
+                entry(10, now, JournalEntryType.INSULIN, 20f, title = "Tresiba", presetId = null, curveProfileId = null),
+                presets,
+            )
+        )
         assertFalse(FloatingDetailsJournalSummary.isRapidActingInsulin(entry(6, now, JournalEntryType.CARBS, 45f), presets))
         assertFalse(FloatingDetailsJournalSummary.isRapidActingInsulin(entry(7, now, JournalEntryType.INSULIN, 0f, presetId = 1L), presets))
     }

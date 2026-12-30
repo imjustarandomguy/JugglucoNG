@@ -1008,9 +1008,11 @@ fun FloatingDetailsCard(
                             android.text.format.DateFormat.getTimeFormat(context)
                                 .format(java.util.Date(lastRapid.timestamp))
                         }
-                        val doseText = tk.glucodata.FloatingDetailsJournalSummary.formatLastInjectionLine(
+                        val dosePrefix = tk.glucodata.FloatingDetailsJournalSummary.formatLastInjectionPrefix(
                             context = context,
                             dose = lastRapid,
+                        )
+                        val doseTiming = tk.glucodata.FloatingDetailsJournalSummary.formatLastInjectionTiming(
                             elapsedText = lastRapidElapsed,
                             clockTimeText = doseTime,
                         )
@@ -1024,14 +1026,28 @@ fun FloatingDetailsCard(
                                     .clip(CircleShape)
                                     .background(Color(lastRapid.accentColorArgb)),
                             )
-                            Text(
-                                text = doseText,
-                                color = textColor.copy(alpha = 0.78f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = tabularStyle,
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = dosePrefix,
+                                    color = textColor.copy(alpha = 0.78f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    style = tabularStyle,
+                                )
+                                Text(
+                                    text = doseTiming,
+                                    color = textColor.copy(alpha = 0.78f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = tabularStyle,
+                                )
+                            }
                         }
                     }
                 }

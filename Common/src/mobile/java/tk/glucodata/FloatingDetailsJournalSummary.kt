@@ -34,11 +34,17 @@ object FloatingDetailsJournalSummary {
         data class HoursMinutes(val hours: Int, val minutes: Int) : ElapsedAge()
     }
 
+    private val BASAL_KEYWORDS = listOf(
+        "basal", "long-acting", "long acting", "longacting",
+        "tresiba", "degludec", "lantus", "toujeo", "basaglar", "semglee", "glargine",
+        "levemir", "detemir", "nph", "humulin n", "novolin n", "icodec", "awiqli",
+    )
+
     /**
      * Rapid-acting insulin follows Glucy's "Active insulin" setting ([JournalInsulinPreset.countsTowardIob]).
-     * Archived presets are still consulted so a dose injected with a recently archived rapid preset
-     * remains classified accurately. Unlinked entries without a preset fall back to their recorded
-     * curve profile (excluding known basal profiles).
+     * Recorded basal curve profiles always take precedence; deleted presets without a recorded
+     * non-basal profile are excluded rather than guessed rapid, and unlinked entries with basal
+     * keywords are excluded so basal doses are never misclassified as rapid boluses.
      */
     internal fun isRapidActingInsulin(
         entry: JournalEntry,
@@ -47,12 +53,18 @@ object FloatingDetailsJournalSummary {
         if (entry.type != JournalEntryType.INSULIN) return false
         val units = entry.amount
         if (units == null || !units.isFinite() || units <= 0f) return false
+        val basalProfile = JournalTreatmentTransfer.isBasalProfile(entry.insulinCurveProfileId)
+        if (basalProfile == true) return false
         val preset = entry.insulinPresetId?.let(presetsById::get)
         if (preset != null) {
             return preset.countsTowardIob
         }
-        val basalProfile = JournalTreatmentTransfer.isBasalProfile(entry.insulinCurveProfileId)
-        return basalProfile != true
+        if (basalProfile == false) return true
+        // Entry referenced a preset that has since been deleted and carries no curve profile:
+        // do not guess whether it was rapid or basal (matches JournalIobCalculator safety).
+        if (entry.insulinPresetId != null) return false
+        val haystack = "${entry.title} ${entry.note.orEmpty()}".lowercase(Locale.ROOT)
+        return BASAL_KEYWORDS.none { keyword -> haystack.contains(keyword) }
     }
 
     /**
@@ -158,17 +170,29 @@ object FloatingDetailsJournalSummary {
             )
         }
 
+    internal fun formatLastInjectionPrefix(
+        context: Context,
+        dose: LastRapidInsulin,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val amount = "${formatCompactAmount(dose.units, locale)}${context.getString(R.string.unit_insulin_short)}"
+        val name = dose.presetName.ifBlank { context.getString(R.string.journal_type_insulin) }
+        return "$amount $name"
+    }
+
+    internal fun formatLastInjectionTiming(
+        elapsedText: String,
+        clockTimeText: String,
+    ): String = " · $elapsedText ($clockTimeText)"
+
     internal fun formatLastInjectionLine(
         context: Context,
         dose: LastRapidInsulin,
         elapsedText: String,
         clockTimeText: String,
         locale: Locale = Locale.getDefault(),
-    ): String {
-        val amount = "${formatCompactAmount(dose.units, locale)}${context.getString(R.string.unit_insulin_short)}"
-        val name = dose.presetName.ifBlank { context.getString(R.string.journal_type_insulin) }
-        return "$amount $name · $elapsedText ($clockTimeText)"
-    }
+    ): String = formatLastInjectionPrefix(context, dose, locale) +
+        formatLastInjectionTiming(elapsedText, clockTimeText)
 
     internal fun formatCompactAmount(value: Float, locale: Locale = Locale.getDefault()): String {
         val formatter = DecimalFormat("#.##", DecimalFormatSymbols.getInstance(locale)).apply {
