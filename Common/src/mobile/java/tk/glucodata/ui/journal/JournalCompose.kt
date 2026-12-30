@@ -466,6 +466,7 @@ fun JournalEntrySheet(
     var showDatePicker by remember(existingEntry?.id, initialType, selectedTimestamp) { mutableStateOf(false) }
     var showTimePicker by remember(existingEntry?.id, initialType, selectedTimestamp) { mutableStateOf(false) }
     var noteFieldFocused by remember(existingEntry?.id) { mutableStateOf(false) }
+    var preBolusMinutes by remember(existingEntry?.id, draft.type, draft.insulinPresetId) { mutableStateOf<Int?>(null) }
     val selectedInsulinPreset = draft.insulinPresetId?.let(presetsById::get)
     val saveInputs = draft.toInputs(unit, sensorSerialProvider(), presetsById, foodMacrosEnabled)
     val canSave = saveInputs.isNotEmpty()
@@ -762,6 +763,15 @@ fun JournalEntrySheet(
                             showCaption = draft.amountSuggested
                         )
                     }
+                    if (existingEntry == null && selectedInsulinPreset?.countsTowardIob == true) {
+                        journalSheetItem(formFocus, key = "insulin_pre_bolus_timer") {
+                            JournalPreBolusTimerSelector(
+                                selectedMinutes = preBolusMinutes,
+                                accentColor = Color(selectedInsulinPreset.accentColor),
+                                onSelectMinutes = { preBolusMinutes = it }
+                            )
+                        }
+                    }
                     if (
                         existingEntry == null &&
                         calculatorProfile != null &&
@@ -963,6 +973,24 @@ fun JournalEntrySheet(
                 Button(
                     onClick = {
                         if (canSave) {
+                            val selectedTimerMinutes = preBolusMinutes
+                            if (selectedTimerMinutes != null &&
+                                existingEntry == null &&
+                                draft.type == JournalEntryType.INSULIN &&
+                                selectedInsulinPreset?.countsTowardIob == true
+                            ) {
+                                val savedDose = saveInputs.firstOrNull { it.type == JournalEntryType.INSULIN }
+                                val units = savedDose?.amount?.takeIf { it.isFinite() && it > 0f }
+                                if (units != null) {
+                                    tk.glucodata.journal.PreBolusTimer.start(
+                                        context = context,
+                                        durationMinutes = selectedTimerMinutes,
+                                        doseUnits = units,
+                                        presetName = selectedInsulinPreset.displayName.ifBlank { savedDose.title },
+                                        accentColorArgb = selectedInsulinPreset.accentColor,
+                                    )
+                                }
+                            }
                             if (saveInputs.size > 1) {
                                 onSaveEntries?.invoke(saveInputs) ?: saveInputs.forEach(onSave)
                             } else {
@@ -1774,6 +1802,46 @@ private fun JournalDoseAssistCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun JournalPreBolusTimerSelector(
+    selectedMinutes: Int?,
+    accentColor: Color,
+    onSelectMinutes: (Int?) -> Unit
+) {
+    val offLabel = stringResource(R.string.pre_bolus_timer_off)
+    val options = tk.glucodata.journal.PreBolusTimerPolicy.presetDurationOptionsMinutes
+    val optionLabels = options.associateWith { minutes ->
+        if (minutes == null) offLabel else stringResource(R.string.pre_bolus_timer_minutes_chip, minutes)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.pre_bolus_timer_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        ConnectedButtonGroup(
+            options = options,
+            selectedOption = selectedMinutes,
+            onOptionSelected = onSelectMinutes,
+            label = { },
+            labelText = { optionLabels[it].orEmpty() },
+            modifier = Modifier.fillMaxWidth(),
+            itemHeight = 48.dp,
+            selectedContainerColor = androidx.compose.ui.graphics.lerp(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                accentColor,
+                0.24f
+            ),
+            selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

@@ -3841,4 +3841,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">På för alla larm</string>
     <string name="wear_alarms_some_enabled">%1$d av %2$d larm</string>
     <string name="wear_alarms_phone_settings_desc">Gränsvärden, scheman och aktiverade larm</string>
+    <string name="pre_bolus_timer_label">Förbolustimer</string>
+    <string name="pre_bolus_timer_off">Av</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Förbolusnedräkning</string>
+    <string name="pre_bolus_channel_progress_desc">Nedräkning medan du väntar på att äta efter snabbverkande insulin</string>
+    <string name="pre_bolus_channel_ready">Förbolus klar</string>
+    <string name="pre_bolus_channel_ready_desc">Meddelar när väntan är klar eller glukos sjunker tidigt</string>
+    <string name="pre_bolus_notification_title">Förbolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Väntar på att äta — bevakar glukos</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Dags att äta</string>
+    <string name="pre_bolus_ready_body">%1$d min förbolus klar (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Dags att äta (tidigt)</string>
+    <string name="pre_bolus_eat_early_floor">Glukos är %1$s — ät nu istället för att vänta</string>
+    <string name="pre_bolus_eat_early_dropping">Glukos sjunker snabbt (%1$s) — ät nu</string>
+    <string name="pre_bolus_floating_countdown">Ät om %1$s · %2$s</string>
 </resources>

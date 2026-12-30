@@ -3910,4 +3910,20 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="wear_alarms_all_enabled">Minden riasztásnál be</string>
     <string name="wear_alarms_some_enabled">%1$d / %2$d riasztás</string>
     <string name="wear_alarms_phone_settings_desc">Határértékek, ütemezések és engedélyezett riasztások</string>
+    <string name="pre_bolus_timer_label">Étkezés előtti időzítő</string>
+    <string name="pre_bolus_timer_off">Ki</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dp</string>
+    <string name="pre_bolus_channel_progress">Étkezés előtti visszaszámlálás</string>
+    <string name="pre_bolus_channel_progress_desc">Élő visszaszámlálás gyorshatású inzulin után</string>
+    <string name="pre_bolus_channel_ready">Étkezés ideje</string>
+    <string name="pre_bolus_channel_ready_desc">Értesítés a várakozás végén vagy korai vércukorcsökkenéskor</string>
+    <string name="pre_bolus_notification_title">Előbolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Várakozás az étkezésre — glükóz figyelése</string>
+    <string name="pre_bolus_action_extend_5m">+5 perc</string>
+    <string name="pre_bolus_ready_title">Étkezés ideje</string>
+    <string name="pre_bolus_ready_body">%1$d perces várakozás letelt (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Étkezés ideje (korábban)</string>
+    <string name="pre_bolus_eat_early_floor">Vércukor %1$s — egyél most</string>
+    <string name="pre_bolus_eat_early_dropping">A vércukor gyorsan csökken (%1$s) — egyél most</string>
+    <string name="pre_bolus_floating_countdown">Evés %1$s múlva · %2$s</string>
 </resources>

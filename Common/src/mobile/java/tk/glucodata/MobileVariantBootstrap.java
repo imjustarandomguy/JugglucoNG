@@ -29,6 +29,7 @@ public class MobileVariantBootstrap implements VariantBootstrap {
         tk.glucodata.share.lumiflex.LumiflexCloudSyncWorker.initializeAfterProcessStart(application);
         // AAPS reports its temp basal only in the status line it broadcasts for xDrip.
         tk.glucodata.receivers.AapsStatusLineReceiver.register(application);
+        tk.glucodata.journal.PreBolusTimer.restoreIfActive(application);
     }
 
     @Override

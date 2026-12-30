@@ -3848,4 +3848,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Activé pour toutes les alarmes</string>
     <string name="wear_alarms_some_enabled">%1$d sur %2$d alarmes</string>
     <string name="wear_alarms_phone_settings_desc">Seuils, horaires et alertes activées</string>
+    <string name="pre_bolus_timer_label">Minuteur pré-bolus</string>
+    <string name="pre_bolus_timer_off">Non</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Décompte pré-bolus</string>
+    <string name="pre_bolus_channel_progress_desc">Décompte en direct avant de manger après insuline rapide</string>
+    <string name="pre_bolus_channel_ready">Pré-bolus terminé</string>
+    <string name="pre_bolus_channel_ready_desc">Alerte en fin d\'attente ou si la glycémie baisse tôt</string>
+    <string name="pre_bolus_notification_title">Pré-bolus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Attente avant repas — suivi glycémique</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">C\'est l\'heure de manger</string>
+    <string name="pre_bolus_ready_body">Attente de %1$d min terminée (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Manger maintenant (tôt)</string>
+    <string name="pre_bolus_eat_early_floor">Glycémie à %1$s — mangez sans attendre</string>
+    <string name="pre_bolus_eat_early_dropping">Glycémie en baisse rapide (%1$s) — mangez maintenant</string>
+    <string name="pre_bolus_floating_countdown">Manger dans %1$s · %2$s</string>
 </resources>

@@ -4026,4 +4026,20 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="wear_alarms_all_enabled">Shidan dhammaan digniinaha</string>
     <string name="wear_alarms_some_enabled">%1$d ka mid ah %2$d digniinood</string>
     <string name="wear_alarms_phone_settings_desc">Xuduudaha, jadwallada, iyo digniinaha shidan</string>
+    <string name="pre_bolus_timer_label">Saacadda cunista ka hor</string>
+    <string name="pre_bolus_timer_off">Dami</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dd</string>
+    <string name="pre_bolus_channel_progress">Tirinta cunista ka hor</string>
+    <string name="pre_bolus_channel_progress_desc">Tirinta tooska ah marka la sugayo cuntada insulinta degdegga ah ka dib</string>
+    <string name="pre_bolus_channel_ready">Waqtiga cuntada</string>
+    <string name="pre_bolus_channel_ready_desc">Digniin marka sugitaanku dhammaado ama sonkortu hoos u dhacdo</string>
+    <string name="pre_bolus_notification_title">Sugitaan · %1$s</string>
+    <string name="pre_bolus_notification_waiting">Sugaya cuntada — eegaya sonkorta</string>
+    <string name="pre_bolus_action_extend_5m">+5 daq</string>
+    <string name="pre_bolus_ready_title">Waqtiga cuntada</string>
+    <string name="pre_bolus_ready_body">Sugitaankii %1$d daq waa dhammaaday (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Waqtiga cuntada (hore)</string>
+    <string name="pre_bolus_eat_early_floor">Sonkortu waa %1$s — cun hadda</string>
+    <string name="pre_bolus_eat_early_dropping">Sonkortu si degdeg ah ayay u dhacaysaa (%1$s) — cun hadda</string>
+    <string name="pre_bolus_floating_countdown">Cun %1$s gudahood · %2$s</string>
 </resources>

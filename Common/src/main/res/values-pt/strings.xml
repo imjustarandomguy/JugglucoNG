@@ -3843,4 +3843,20 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="wear_alarms_all_enabled">Ativo para todos os alarmes</string>
     <string name="wear_alarms_some_enabled">%1$d de %2$d alarmes</string>
     <string name="wear_alarms_phone_settings_desc">Limiares, horários e alertas ativos</string>
+    <string name="pre_bolus_timer_label">Temporizador pré-bólus</string>
+    <string name="pre_bolus_timer_off">Desl.</string>
+    <string name="pre_bolus_timer_minutes_chip">%1$dm</string>
+    <string name="pre_bolus_channel_progress">Contagem pré-bólus</string>
+    <string name="pre_bolus_channel_progress_desc">Contagem em direto ao aguardar pela refeição após insulina rápida</string>
+    <string name="pre_bolus_channel_ready">Pré-bólus concluído</string>
+    <string name="pre_bolus_channel_ready_desc">Alerta quando a espera termina ou a glicose desce cedo</string>
+    <string name="pre_bolus_notification_title">Pré-bólus · %1$s</string>
+    <string name="pre_bolus_notification_waiting">A aguardar refeição — a vigiar glicose</string>
+    <string name="pre_bolus_action_extend_5m">+5 min</string>
+    <string name="pre_bolus_ready_title">Hora de comer</string>
+    <string name="pre_bolus_ready_body">Espera de %1$d min concluída (%2$s)</string>
+    <string name="pre_bolus_eat_early_title">Hora de comer (mais cedo)</string>
+    <string name="pre_bolus_eat_early_floor">Glicose em %1$s — coma agora</string>
+    <string name="pre_bolus_eat_early_dropping">Glicose a descer rápido (%1$s) — coma agora</string>
+    <string name="pre_bolus_floating_countdown">Comer em %1$s · %2$s</string>
 </resources>

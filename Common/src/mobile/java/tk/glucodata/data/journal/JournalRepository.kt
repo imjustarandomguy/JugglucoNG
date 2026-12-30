@@ -304,6 +304,11 @@ class JournalRepository {
                 tk.glucodata.OutboundApiJournalSnapshot.journalChanged()
             }
         }
+        if (existing == null && entity.entryType == JournalEntryType.CARBS.storageValue) {
+            tk.glucodata.Applic.app?.let { app ->
+                tk.glucodata.journal.PreBolusTimer.onCarbsLogged(app)
+            }
+        }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
