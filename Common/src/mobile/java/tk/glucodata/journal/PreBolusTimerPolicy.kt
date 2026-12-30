@@ -37,6 +37,8 @@ object PreBolusTimerPolicy {
         val presetName: String,
         val accentColorArgb: Int,
         val eatEarlyFloorMgDl: Float,
+        val doseEntryId: Long? = null,
+        val doseTimestampMillis: Long = startedAtMillis,
     ) {
         fun remainingMillis(nowMillis: Long): Long = (endsAtMillis - nowMillis).coerceAtLeast(0L)
         fun isExpired(nowMillis: Long): Boolean = nowMillis >= endsAtMillis
