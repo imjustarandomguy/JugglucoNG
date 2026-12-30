@@ -83,14 +83,29 @@ class JournalRepository {
      * Saves an entry. The foods a meal was built from go to the food library first, so they
      * are there to pick the next time; a meal of one food keeps the link to it.
      */
-    suspend fun upsertEntry(input: JournalEntryInput): Long {
-        if (input.foodUses.isEmpty()) return upsertEntryRow(input).first
+    suspend fun upsertEntry(input: JournalEntryInput): Long = upsertEntries(listOf(input)).single()
+
+    /**
+     * Writes [inputs] in one transaction: a dose and the meal saved with it are stored together,
+     * or neither is. Their row ids, in order. The uploads are woken once all are committed.
+     */
+    suspend fun upsertEntries(inputs: List<JournalEntryInput>): List<Long> {
+        if (inputs.isEmpty()) return emptyList()
+        // The food library is a database of its own: its part comes first, outside the transaction.
+        val rows = inputs.map { withRememberedFoods(it) }
+        val written = database.withTransaction { rows.map { upsertEntryRow(it) } }
+        written.forEachIndexed { i, (_, entity, existing) ->
+            entity?.let { afterEntryWritten(it, existing, rows[i].source) }
+        }
+        return written.map { it.first }
+    }
+
+    private suspend fun withRememberedFoods(input: JournalEntryInput): JournalEntryInput {
+        if (input.foodUses.isEmpty()) return input
         val foodIds = runCatching { foodLibrary.noteUses(input.foodUses) }
             .onFailure { tk.glucodata.Log.stack("JournalRepository", "noteUses", it) }
             .getOrDefault(emptyList())
-        return upsertEntryRow(
-            input.withRememberedFoodIds(foodIds)
-        ).first
+        return input.withRememberedFoodIds(foodIds)
     }
 
     internal enum class ActivityWrite { INSERTED, UPDATED, UNCHANGED }
@@ -111,7 +126,10 @@ class JournalRepository {
     ): ActivityWrite {
         require(input.source == JournalEntrySource.HEALTH_CONNECT &&
             input.type == JournalEntryType.ACTIVITY && !input.sourceRecordId.isNullOrBlank())
-        return upsertEntryRow(input, activityBackfill = backfill).second
+        val (_, entity, existing) = upsertEntryRow(input, activityBackfill = backfill)
+        if (entity == null) return ActivityWrite.UNCHANGED
+        afterEntryWritten(entity, existing, input.source)
+        return if (existing == null) ActivityWrite.INSERTED else ActivityWrite.UPDATED
     }
 
     /**
@@ -124,19 +142,25 @@ class JournalRepository {
      *        ([JournalTreatmentTransfer.serverModifiedMillis]); kept with the row
      * @return the row id, or null when the row's pending edit was kept
      */
-    suspend fun upsertReceivedNightscoutEntry(input: JournalEntryInput, serverRevision: Long?): Long? =
-        upsertEntryRow(input, received = ReceivedCopy(serverRevision))
-            .takeIf { (_, write) -> write != ActivityWrite.UNCHANGED }
-            ?.first
+    suspend fun upsertReceivedNightscoutEntry(input: JournalEntryInput, serverRevision: Long?): Long? {
+        val (id, entity, existing) = upsertEntryRow(input, received = ReceivedCopy(serverRevision))
+        if (entity == null) return null
+        afterEntryWritten(entity, existing, input.source)
+        return id
+    }
 
     private class ReceivedCopy(val serverRevision: Long?)
 
+    /**
+     * One entry's write, joining the caller's transaction: its row id, its row (null when the row
+     * was left as it was), the row it replaced. The caller runs [afterEntryWritten] once committed.
+     */
     private suspend fun upsertEntryRow(
         input: JournalEntryInput,
         activityBackfill: Boolean? = null,
         received: ReceivedCopy? = null,
-    ): Pair<Long, ActivityWrite> {
-        val (id, entity, existing) = database.withTransaction {
+    ): Triple<Long, JournalEntryEntity?, JournalEntryEntity?> {
+        return database.withTransaction {
             val sourceRecordId = input.sourceRecordId?.takeIf { it.isNotBlank() }
             val recoveryId = CloneJournalIdentity.normalizeRecoveryId(input.recoveryId)
             val nsRemoteId = input.nsRemoteId?.takeIf { it.isNotBlank() }
@@ -340,7 +364,14 @@ class JournalRepository {
             redundantOverlap.forEach { dao.deleteEntryById(it.id) }
             Triple(rowId, entity, existing)
         }
-        if (entity == null) return id to ActivityWrite.UNCHANGED
+    }
+
+    /** [incomingSource]: who wrote it now; [entity] keeps the source it was first stored under. */
+    private fun afterEntryWritten(
+        entity: JournalEntryEntity,
+        existing: JournalEntryEntity?,
+        incomingSource: JournalEntrySource,
+    ) {
         val mirroredWrite = isExternalJournalMirrorSource(JournalEntrySource.fromStorage(entity.source))
         if (affectsIob(entity.entryType) || affectsIob(existing?.entryType)) {
             if (mirroredWrite) {
@@ -361,11 +392,10 @@ class JournalRepository {
             if (!affectsIob(entity.entryType) && !affectsIob(existing?.entryType)) {
                 tk.glucodata.Natives.wakebackup()
             }
-        } else if (isLocalEditOfReceivedTreatment(existing?.source, input.source)) {
+        } else if (isLocalEditOfReceivedTreatment(existing?.source, incomingSource)) {
             // The user's edit of a treatment received from Nightscout goes back to that document.
             tk.glucodata.NightscoutUploadWake.afterJournalChange()
         }
-        return id to if (existing == null) ActivityWrite.INSERTED else ActivityWrite.UPDATED
     }
 
     /** Lets an importer skip a record it already wrote instead of overwriting later edits. */
@@ -667,7 +697,12 @@ class JournalRepository {
                 storedEvidence.supportsPerDoseCalculation,
             curveProfileId = storedProfile?.storageValue,
             curveModelVersion = if (storedProfile == null) 0 else JournalInsulinCurveCatalogue.MODEL_VERSION,
-            curveEvidence = storedEvidence.storageValue
+            curveEvidence = storedEvidence.storageValue,
+            doseStep = JournalInsulinDosing.storedStep(input.doseStep),
+            defaultDose = JournalInsulinDosing.sanitizeDefaultDose(input.defaultDose),
+            reminderTimes = JournalInsulinDosing.encodeReminderTimes(
+                JournalInsulinDosing.reminderTimesFor(input.countsTowardIob, input.reminderTimes)
+            )
         )
         val id = dao.upsertInsulinPreset(entity)
         // Entries snapshot their resolved curve, so edits affect future doses only.
@@ -1241,7 +1276,10 @@ private fun JournalInsulinPresetEntity.toModel(): JournalInsulinPreset {
         curveEvidence = JournalCurveEvidence.fromStorage(curveEvidence),
         scientificName = curveProfileId
             ?.let(JournalBuiltInCurveProfile::fromStorage)
-            ?.let(JournalInsulinCurveCatalogue::scientificName)
+            ?.let(JournalInsulinCurveCatalogue::scientificName),
+        doseStep = JournalInsulinDosing.sanitizeStep(doseStep),
+        defaultDose = JournalInsulinDosing.sanitizeDefaultDose(defaultDose),
+        reminderTimes = JournalInsulinDosing.decodeReminderTimes(reminderTimes)
     )
 }
 
