@@ -22,7 +22,9 @@ object PreBolusTimerPolicy {
     private const val DROPPING_FAST_RATE_MGDL_PER_MIN = -1.5f
     private const val DROPPING_FAST_BUFFER_MGDL = 25f
     private const val READING_FRESHNESS_MAX_AGE_MS = 6L * 60_000L
-    private const val READING_PRE_START_GRACE_MS = 60_000L
+    // Allow any fresh reading (up to 6 min old, covering 5-min Dexcom/Libre cadences)
+    // when evaluating immediately at timer start, while excluding stale older readings.
+    private const val READING_PRE_START_GRACE_MS = READING_FRESHNESS_MAX_AGE_MS
     private const val MGDL_PER_MMOLL = 18.0182f
 
     val presetDurationOptionsMinutes: List<Int?> = listOf(null, 10, 15, 20)

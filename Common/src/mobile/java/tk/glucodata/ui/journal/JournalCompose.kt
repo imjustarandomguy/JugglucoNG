@@ -487,6 +487,11 @@ fun JournalEntrySheet(
     // The hint is about the moment the sheet opened: a new reading must not change a number
     // under the person's finger, and a dose dated hours away is not what it was computed for.
     val openedAtMillis = remember(existingEntry?.id, initialType, selectedTimestamp) { System.currentTimeMillis() }
+    val showPreBolusSelector = existingEntry == null &&
+        draft.type == JournalEntryType.INSULIN &&
+        selectedInsulinPreset?.countsTowardIob == true &&
+        !draft.pairWithDose &&
+        (openedAtMillis - draft.timestamp) in (-5L * 60_000L)..(20L * 60_000L)
     val openingHint = remember(existingEntry?.id, initialType, selectedTimestamp) { suggestedDose }
         ?.takeIf { abs(draft.timestamp - openedAtMillis) <= JOURNAL_HINT_MAX_AGE_MILLIS }
     val insulinHabit = remember(doseJournalEntries, draft.insulinPresetId, draft.timestamp) {
@@ -763,10 +768,6 @@ fun JournalEntrySheet(
                             showCaption = draft.amountSuggested
                         )
                     }
-                    val showPreBolusSelector = existingEntry == null &&
-                        selectedInsulinPreset?.countsTowardIob == true &&
-                        !draft.pairWithDose &&
-                        (openedAtMillis - draft.timestamp) in (-5L * 60_000L)..(20L * 60_000L)
                     if (showPreBolusSelector) {
                         journalSheetItem(formFocus, key = "insulin_pre_bolus_timer") {
                             JournalPreBolusTimerSelector(
@@ -980,10 +981,9 @@ fun JournalEntrySheet(
                             val selectedTimerMinutes = preBolusMinutes
                             val hasPairedCarbs = saveInputs.any { it.type == JournalEntryType.CARBS }
                             if (selectedTimerMinutes != null &&
-                                existingEntry == null &&
-                                draft.type == JournalEntryType.INSULIN &&
+                                showPreBolusSelector &&
                                 !hasPairedCarbs &&
-                                selectedInsulinPreset?.countsTowardIob == true
+                                selectedInsulinPreset != null
                             ) {
                                 val savedDose = saveInputs.firstOrNull { it.type == JournalEntryType.INSULIN }
                                 val units = savedDose?.amount?.takeIf { it.isFinite() && it > 0f }

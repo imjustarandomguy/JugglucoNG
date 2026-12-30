@@ -93,7 +93,14 @@ class PreBolusTimerTests {
             ) is Evaluation.EatEarlyDroppingFast
         )
 
-        // Stale reading from before timer started -> ignore and keep waiting
+        // Fresh 3-min-old Dexcom reading at timer start (still <= 6 min old) -> eat early immediately
+        assertTrue(
+            PreBolusTimerPolicy.evaluate(
+                timer, nowMillis = startMs, glucoseMgDl = 85f, rateMgDlPerMin = -0.5f, readingTimeMillis = startMs - 3 * minute,
+            ) is Evaluation.EatEarlyBelowFloor
+        )
+
+        // Stale reading from before freshness window -> ignore and keep waiting
         assertTrue(
             PreBolusTimerPolicy.evaluate(
                 timer, nowMillis = startMs + 5 * minute, glucoseMgDl = 80f, rateMgDlPerMin = -2.0f, readingTimeMillis = startMs - 10 * minute,
