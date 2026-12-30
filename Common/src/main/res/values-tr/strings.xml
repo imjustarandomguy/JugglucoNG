@@ -3929,4 +3929,6 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="floating_open_app_info">Uygulama bilgileri</string>
     <string name="status_bar_icon_colored_title">Renkli durum çubuğu simgesi</string>
     <string name="status_bar_icon_colored_desc">Durum çubuğundaki değeri aralık rengiyle çizer</string>
+    <string name="floating_details_hours_ago">%1$d sa önce</string>
+    <string name="floating_details_hours_minutes_ago">%1$d sa %2$d dk önce</string>
 </resources>

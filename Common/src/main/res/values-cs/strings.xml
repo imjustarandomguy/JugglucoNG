@@ -4012,4 +4012,6 @@ Stlačením OK se v tomto telefonu vytvoří připojení a zobrazí se QR kód, 
     <string name="snoozed_time_left">Odloženo · %1$s</string>
     <string name="status_bar_icon_colored_desc">Vykreslit hodnotu ve stavovém řádku barvou jejího rozsahu</string>
     <string name="status_bar_icon_colored_title">Barevná ikona ve stavovém řádku</string>
+    <string name="floating_details_hours_ago">před %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">před %1$d h %2$d min</string>
 </resources>

@@ -4015,4 +4015,6 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="floating_open_app_info">App-Info</string>
     <string name="status_bar_icon_colored_title">Farbiges Statusleisten-Symbol</string>
     <string name="status_bar_icon_colored_desc">Zeichnet den Wert in der Statusleiste in der Bereichsfarbe</string>
+    <string name="floating_details_hours_ago">vor %1$d Std.</string>
+    <string name="floating_details_hours_minutes_ago">vor %1$d Std. %2$d Min.</string>
 </resources>

@@ -3994,4 +3994,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_open_app_info">Пра праграму</string>
     <string name="status_bar_icon_colored_title">Каляровы значок у радку стану</string>
     <string name="status_bar_icon_colored_desc">Маляваць значэнне ў радку стану колерам дыяпазону</string>
+    <string name="floating_details_hours_ago">%1$d гадз таму</string>
+    <string name="floating_details_hours_minutes_ago">%1$d гадз %2$d хв таму</string>
 </resources>

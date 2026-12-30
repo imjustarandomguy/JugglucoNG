@@ -2,14 +2,18 @@ package tk.glucodata
 
 import android.content.Context
 import android.graphics.Bitmap
+import kotlinx.coroutines.runBlocking
+import tk.glucodata.data.journal.JournalRepository
 
 /**
- * What the floating glucose's details card shows: a chart, the Δ and the IOB/COB
- * line, from the same history and helpers as the glucose notification (the chart
- * without prediction or other sensors).
+ * What the floating glucose's details card shows: a 3-hour chart (with optional
+ * prediction tail following the notification chart setting, plus rapid-acting
+ * insulin and carb markers), the Δ, the IOB/COB line, and the last rapid-acting
+ * insulin dose within 24 hours.
  */
 object FloatingDetailsSource {
     private const val PREFS = "tk.glucodata_preferences"
+    private const val JOURNAL_ENABLED_KEY = "dashboard_journal_enabled"
     private const val CHART_WINDOW_MS = 3L * 60L * 60L * 1000L
 
     data class Details(
@@ -18,9 +22,11 @@ object FloatingDetailsSource {
         val delta: String,
         /** The notification's IOB/COB line when it shows one, else null. */
         val iobLine: String?,
+        /** Most recent rapid-acting insulin dose within 24 h, or null. */
+        val lastRapidInsulin: FloatingDetailsJournalSummary.LastRapidInsulin? = null,
     )
 
-    /** Reads history and draws a bitmap: call it off the main thread. */
+    /** Reads history/journal and draws a bitmap: call it off the main thread. */
     @JvmStatic
     fun load(
         context: Context,
@@ -34,15 +40,43 @@ object FloatingDetailsSource {
         displayGlucose: Float,
     ): Details {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
         val isRawMode = viewMode == 1 || viewMode == 3
         val points = runCatching {
             NotificationHistorySource
-                .getDisplayHistory(System.currentTimeMillis() - CHART_WINDOW_MS, isMmol, sensorId)
+                .getDisplayHistory(now - CHART_WINDOW_MS, isMmol, sensorId)
                 .sortedBy { it.timestamp }
         }.getOrDefault(emptyList())
+
+        val (lastRapidInsulin, chartMarkers) = if (prefs.getBoolean(JOURNAL_ENABLED_KEY, true)) {
+            runCatching {
+                val repository = JournalRepository()
+                val (entries, presetsById) = runBlocking {
+                    val rows = repository.getEntriesBetweenSnapshot(
+                        now - FloatingDetailsJournalSummary.LAST_INJECTION_MAX_AGE_MS,
+                        now,
+                    )
+                    val presets = repository.getInsulinPresetsSnapshot().associateBy { it.id }
+                    rows to presets
+                }
+                val lastDose = FloatingDetailsJournalSummary.findLastRapidInsulin(entries, presetsById, now)
+                val markers = FloatingDetailsJournalSummary.buildChartMarkers(
+                    entries = entries,
+                    presetsById = presetsById,
+                    windowStartMillis = now - CHART_WINDOW_MS,
+                    nowMillis = now,
+                    insulinUnitShort = context.getString(R.string.unit_insulin_short),
+                    carbsUnitShort = context.getString(R.string.unit_carbs_short),
+                )
+                lastDose to markers
+            }.getOrDefault(null to emptyList())
+        } else {
+            null to emptyList()
+        }
+
         val chart = if (points.size >= 2) {
             runCatching {
-                NotificationChartDrawer.drawChart(
+                NotificationChartDrawer.drawChartWithPredictionAndMarkers(
                     context,
                     points,
                     chartWidthPx,
@@ -54,6 +88,7 @@ object FloatingDetailsSource {
                     false,
                     sensorId,
                     CHART_WINDOW_MS,
+                    chartMarkers,
                 )
             }.getOrNull()
         } else {
@@ -63,6 +98,7 @@ object FloatingDetailsSource {
             chart = chart,
             delta = delta(points, sensorId, shownAt, viewMode, isMmol, prefs.getInt(DisplayDeltaSource.INTERVAL, GlucoseDelta.DEFAULT_INTERVAL_MINUTES)),
             iobLine = iobLine(prefs, darkTheme, displayGlucose, isMmol),
+            lastRapidInsulin = lastRapidInsulin,
         )
     }
 

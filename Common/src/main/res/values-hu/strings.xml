@@ -3971,4 +3971,6 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="insulin_reminder_log_dose">%1$s rögzítése</string>
     <string name="insulin_reminder_snooze">Szundi 30 percre</string>
     <string name="insulin_reminder_logged">Rögzítve: %1$s</string>
+    <string name="floating_details_hours_ago">%1$d órája</string>
+    <string name="floating_details_hours_minutes_ago">%1$d óra %2$d perce</string>
 </resources>

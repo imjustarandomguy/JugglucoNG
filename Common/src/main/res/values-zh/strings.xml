@@ -4064,4 +4064,6 @@
     <string name="floating_open_app_info">应用信息</string>
     <string name="status_bar_icon_colored_title">彩色状态栏图标</string>
     <string name="status_bar_icon_colored_desc">以范围颜色绘制状态栏中的数值</string>
+    <string name="floating_details_hours_ago">%1$d 小时前</string>
+    <string name="floating_details_hours_minutes_ago">%1$d 小时 %2$d 分钟前</string>
 </resources>

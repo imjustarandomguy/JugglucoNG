@@ -3893,4 +3893,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_open_app_info">Informazioni app</string>
     <string name="status_bar_icon_colored_title">Icona della barra di stato colorata</string>
     <string name="status_bar_icon_colored_desc">Disegna il valore nella barra di stato con il colore del suo intervallo</string>
+    <string name="floating_details_hours_ago">%1$d h fa</string>
+    <string name="floating_details_hours_minutes_ago">%1$d h %2$d min fa</string>
 </resources>

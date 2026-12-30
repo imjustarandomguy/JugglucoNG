@@ -3909,4 +3909,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_open_app_info">Infos sur l\'appli</string>
     <string name="status_bar_icon_colored_title">Icône de barre d\'état colorée</string>
     <string name="status_bar_icon_colored_desc">Affiche la valeur de la barre d\'état dans la couleur de sa plage</string>
+    <string name="floating_details_hours_ago">il y a %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">il y a %1$d h %2$d min</string>
 </resources>

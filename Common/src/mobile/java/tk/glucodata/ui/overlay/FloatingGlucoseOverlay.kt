@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.Shape
 import tk.glucodata.service.FloatingGlucoseService.CutoutData
 import tk.glucodata.service.FloatingGlucoseService.CutoutEdge
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -931,6 +934,8 @@ fun FloatingDetailsCard(
 ) {
     val reading by readingFlow.collectAsState()
     val freshnessNow by freshnessNowFlow.collectAsState()
+    val journalRevision by tk.glucodata.JournalSnapshotAccess.revisionFlow.collectAsState()
+    val forecastJournalReady by tk.glucodata.JournalSnapshotAccess.forecastJournalReady.collectAsState()
     val viewData = remember(reading.snapshot, reading.point, reading.sensorId) {
         Pair(floatingViewMode(reading.snapshot, reading.sensorId), Natives.getunit())
     }
@@ -942,8 +947,11 @@ fun FloatingDetailsCard(
     val chartHeight = 110.dp
     val chartWidthPx = with(density) { (cardWidth - 24.dp).roundToPx() }
     val chartHeightPx = with(density) { chartHeight.roundToPx() }
-    // Reloaded for each new reading; the last one stays shown until the next is drawn.
-    val details by produceState<tk.glucodata.FloatingDetailsSource.Details?>(null, request, isDark) {
+    // Reloaded for each new reading or journal mutation; the last snapshot stays shown until redrawn.
+    val details by produceState<tk.glucodata.FloatingDetailsSource.Details?>(
+        initialValue = null,
+        keys = arrayOf(request, isDark, journalRevision, forecastJournalReady),
+    ) {
         value = withContext(Dispatchers.IO) {
             tk.glucodata.FloatingDetailsSource.load(
                 context, request.sensorId, request.isMmol, request.viewMode, request.shownAt,
@@ -953,6 +961,7 @@ fun FloatingDetailsCard(
     }
     val background = (if (isDark) FloatingDetailsPalette.darkSurface else FloatingDetailsPalette.lightSurface).copy(alpha = backgroundOpacity)
     val textColor = if (isDark) Color.White else FloatingDetailsPalette.lightInk
+    val tabularStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
     val time = remember(state.readingTime) {
         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(state.readingTime))
     }
@@ -962,6 +971,11 @@ fun FloatingDetailsCard(
         details?.delta?.takeIf { it.isNotEmpty() }?.let { add("Δ $it") }
     }.joinToString(" · ")
     val headerAlpha = FloatingStaleValue.alpha(hasValue = true, stale = state.stale)
+    val iobLine = details?.iobLine
+    val lastRapid = details?.lastRapidInsulin
+    val lastRapidElapsed = lastRapid?.let {
+        tk.glucodata.FloatingDetailsJournalSummary.formatElapsed(context, freshnessNow - it.timestamp)
+    }
 
     Surface(
         color = background,
@@ -975,7 +989,7 @@ fun FloatingDetailsCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(header, color = textColor.copy(alpha = headerAlpha), fontSize = 14.sp)
+            Text(header, color = textColor.copy(alpha = headerAlpha), fontSize = 14.sp, style = tabularStyle)
             val chart = details?.chart
             if (chart != null) {
                 androidx.compose.foundation.Image(
@@ -986,7 +1000,44 @@ fun FloatingDetailsCard(
             } else {
                 Spacer(Modifier.fillMaxWidth().height(chartHeight))
             }
-            details?.iobLine?.let { Text(it, color = textColor.copy(alpha = 0.8f), fontSize = 13.sp) }
+            if (iobLine != null || (lastRapid != null && lastRapidElapsed != null)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    iobLine?.let {
+                        Text(it, color = textColor.copy(alpha = 0.8f), fontSize = 13.sp, style = tabularStyle)
+                    }
+                    if (lastRapid != null && lastRapidElapsed != null) {
+                        val doseTime = remember(lastRapid.timestamp) {
+                            android.text.format.DateFormat.getTimeFormat(context)
+                                .format(java.util.Date(lastRapid.timestamp))
+                        }
+                        val doseText = tk.glucodata.FloatingDetailsJournalSummary.formatLastInjectionLine(
+                            context = context,
+                            dose = lastRapid,
+                            elapsedText = lastRapidElapsed,
+                            clockTimeText = doseTime,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(lastRapid.accentColorArgb)),
+                            )
+                            Text(
+                                text = doseText,
+                                color = textColor.copy(alpha = 0.78f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = tabularStyle,
+                            )
+                        }
+                    }
+                }
+            }
             onQuickEntry?.let { FloatingQuickEntryButtons(textColor = textColor, onLog = it) }
         }
     }

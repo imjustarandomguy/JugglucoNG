@@ -4170,4 +4170,6 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="floating_open_app_info">Información de la aplicación</string>
     <string name="status_bar_icon_colored_title">Icono de la barra de estado en color</string>
     <string name="status_bar_icon_colored_desc">Dibuja el valor de la barra de estado en el color de su rango</string>
+    <string name="floating_details_hours_ago">hace %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">hace %1$d h %2$d min</string>
 </resources>

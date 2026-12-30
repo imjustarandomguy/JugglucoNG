@@ -3957,4 +3957,6 @@
     <string name="floating_open_app_info">Informações do app</string>
     <string name="status_bar_icon_colored_title">Ícone colorido na barra de status</string>
     <string name="status_bar_icon_colored_desc">Desenha o valor na barra de status com a cor da faixa</string>
+    <string name="floating_details_hours_ago">há %1$d h</string>
+    <string name="floating_details_hours_minutes_ago">há %1$d h %2$d min</string>
 </resources>

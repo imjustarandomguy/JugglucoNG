@@ -3963,4 +3963,6 @@
     <string name="floating_open_app_info">Informacje o aplikacji</string>
     <string name="status_bar_icon_colored_title">Kolorowa ikona na pasku stanu</string>
     <string name="status_bar_icon_colored_desc">Rysuje wartość na pasku stanu w kolorze zakresu</string>
+    <string name="floating_details_hours_ago">%1$d godz. temu</string>
+    <string name="floating_details_hours_minutes_ago">%1$d godz. %2$d min temu</string>
 </resources>

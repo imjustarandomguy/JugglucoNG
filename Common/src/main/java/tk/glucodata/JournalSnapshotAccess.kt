@@ -36,15 +36,18 @@ object JournalSnapshotAccess {
     @JvmStatic
     fun isRegistered(): Boolean = bridge != null
 
-    private val revisionCounter = java.util.concurrent.atomic.AtomicLong()
+    private val _revisionFlow = MutableStateFlow(0L)
 
     /** Grows with every journal change, so a drawn forecast can tell it is out of date. */
     @JvmStatic
-    val revision: Long get() = revisionCounter.get()
+    val revision: Long get() = _revisionFlow.value
+
+    /** Observable journal mutation counter so open surfaces refresh immediately. */
+    val revisionFlow: StateFlow<Long> = _revisionFlow.asStateFlow()
 
     @JvmStatic
     fun noteJournalChanged() {
-        revisionCounter.incrementAndGet()
+        _revisionFlow.update { it + 1L }
     }
 
     private val _forecastJournalReady = MutableStateFlow(0L)

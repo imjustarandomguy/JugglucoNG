@@ -4087,4 +4087,6 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="floating_open_app_info">Macluumaadka app-ka</string>
     <string name="status_bar_icon_colored_title">Astaanta baararka xaaladda oo midab leh</string>
     <string name="status_bar_icon_colored_desc">Waxay ku sawirtaa qiimaha baararka xaaladda midabka xadkiisa</string>
+    <string name="floating_details_hours_ago">%1$d saac ka hor</string>
+    <string name="floating_details_hours_minutes_ago">%1$d saac %2$d daq ka hor</string>
 </resources>

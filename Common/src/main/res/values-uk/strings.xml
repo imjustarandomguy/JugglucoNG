@@ -3999,4 +3999,6 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="floating_open_app_info">Про додаток</string>
     <string name="status_bar_icon_colored_title">Кольоровий значок у рядку стану</string>
     <string name="status_bar_icon_colored_desc">Малює значення в рядку стану кольором діапазону</string>
+    <string name="floating_details_hours_ago">%1$d год тому</string>
+    <string name="floating_details_hours_minutes_ago">%1$d год %2$d хв тому</string>
 </resources>
