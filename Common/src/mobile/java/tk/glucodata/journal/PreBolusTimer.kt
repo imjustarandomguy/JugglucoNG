@@ -75,6 +75,7 @@ object PreBolusTimer {
 
     /** Restores any still-running timer after app/process startup. */
     @JvmStatic
+    @JvmOverloads
     fun restoreIfActive(context: Context, nowMillis: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
         val stored = loadFromPrefs(app) ?: return
