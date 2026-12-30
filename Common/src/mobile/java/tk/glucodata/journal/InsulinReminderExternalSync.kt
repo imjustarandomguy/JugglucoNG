@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -24,11 +25,13 @@ import tk.glucodata.drivers.nightscout.NightscoutFollowerV3
  * device) are imported into Room before the reminder decides whether to notify.
  *
  * Designed to stay strictly within [BroadcastReceiver.goAsync]'s 10-second lifetime:
- * - Uses short socket timeouts (1.5s connect / 1.5s read) including V3 token exchange.
- * - Runs on a detached daemon thread wrapped in [suspendCancellableCoroutine] that actively
- *   disconnects the in-flight [HttpURLConnection] on timeout/cancellation.
- * - Respects [Natives.getuseuploader], Wi-Fi-only upload preference, Follow-only mode, and
- *   [JournalTreatmentUploader.passLock] so it never races an active own upload.
+ * - Uses short socket timeouts (1.5s connect / 1.5s read) including both uploader & follower v3
+ *   token exchange.
+ * - Runs on a detached daemon thread wrapped in [suspendCancellableCoroutine] that sets a
+ *   cancellation flag and actively disconnects any in-flight [HttpURLConnection].
+ * - Transfers [JournalTreatmentUploader.passLock] ownership to the worker's `finally` block so
+ *   a timed-out worker never imports concurrently with an unlocked upload pass.
+ * - Respects [Natives.getuseuploader], fail-closed Wi-Fi-only gating, and Follow-only mode.
  */
 internal object InsulinReminderExternalSync {
     private const val LOG_ID = "InsulinReminderSync"
@@ -55,11 +58,7 @@ internal object InsulinReminderExternalSync {
             Log.i(LOG_ID, "pre-fire sync skipped: Nightscout treatment pass already running")
             return false
         }
-        try {
-            return runCancellableSync(target)
-        } finally {
-            JournalTreatmentUploader.passLock.unlock()
-        }
+        return runCancellableSyncHoldingPassLock(target)
     }
 
     private fun resolveTarget(context: Context): Target? {
@@ -100,38 +99,56 @@ internal object InsulinReminderExternalSync {
         val wifiOnly = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(PREF_WIFI_ONLY, false)
         if (!wifiOnly) return true
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
-    private suspend fun runCancellableSync(target: Target): Boolean =
+    /** Caller must hold [JournalTreatmentUploader.passLock]; ownership transfers to the worker's finally. */
+    private suspend fun runCancellableSyncHoldingPassLock(target: Target): Boolean =
         suspendCancellableCoroutine { cont ->
+            val cancelled = AtomicBoolean(false)
             val activeConnection = AtomicReference<HttpURLConnection?>(null)
-            val future = syncExecutor.submit {
-                val imported = try {
-                    val body = fetchRecentTreatments(target, activeConnection)
-                    if (body.isNullOrBlank() || body == "[]") {
-                        0
-                    } else {
-                        val sensorId = NightscoutFollowerRegistry.deriveSensorId(target.normalizedBaseUrl)
-                        NightscoutJournalFollowerImporter.importTreatments(sensorId, body).also { count ->
-                            if (count > 0) {
-                                UiRefreshBus.requestDataRefresh()
-                                Log.i(LOG_ID, "pre-fire sync imported $count Nightscout treatment(s)")
+            val future = try {
+                syncExecutor.submit {
+                    val imported = try {
+                        if (cancelled.get()) {
+                            0
+                        } else {
+                            val body = fetchRecentTreatments(target, cancelled, activeConnection)
+                            if (cancelled.get() || body.isNullOrBlank() || body == "[]") {
+                                0
+                            } else {
+                                val sensorId = NightscoutFollowerRegistry.deriveSensorId(target.normalizedBaseUrl)
+                                NightscoutJournalFollowerImporter.importTreatments(sensorId, body).also { count ->
+                                    if (count > 0) {
+                                        UiRefreshBus.requestDataRefresh()
+                                        Log.i(LOG_ID, "pre-fire sync imported $count Nightscout treatment(s)")
+                                    }
+                                }
                             }
                         }
+                    } catch (t: Throwable) {
+                        if (!cancelled.get()) {
+                            Log.i(LOG_ID, "pre-fire treatment fetch skipped/failed: ${t.message}")
+                        }
+                        0
+                    } finally {
+                        JournalTreatmentUploader.passLock.unlock()
                     }
-                } catch (t: Throwable) {
-                    Log.i(LOG_ID, "pre-fire treatment fetch skipped/failed: ${t.message}")
-                    0
+                    if (cont.isActive) {
+                        cont.resume(imported > 0)
+                    }
                 }
-                if (cont.isActive) {
-                    cont.resume(imported > 0)
-                }
+            } catch (t: Throwable) {
+                JournalTreatmentUploader.passLock.unlock()
+                if (cont.isActive) cont.resume(false)
+                return@suspendCancellableCoroutine
             }
             cont.invokeOnCancellation {
+                cancelled.set(true)
                 activeConnection.getAndSet(null)?.disconnect()
                 future.cancel(true)
             }
@@ -139,28 +156,42 @@ internal object InsulinReminderExternalSync {
 
     private fun fetchRecentTreatments(
         target: Target,
+        cancelled: AtomicBoolean,
         activeConnection: AtomicReference<HttpURLConnection?>,
     ): String? {
+        if (cancelled.get()) return null
         val endpoint = JournalTreatmentUploader.treatmentFetchUrl(
             target.normalizedBaseUrl,
             target.useV3,
             FETCH_COUNT,
         )
+        var exchangedFollowerJwt = false
         val v3Auth = if (target.useV3) {
             if (target.isFollowerMode) {
-                NightscoutFollowerV3.authorizationHeader(
-                    target.normalizedBaseUrl,
-                    target.secret,
-                    System.currentTimeMillis(),
-                ).orEmpty()
+                if (NightscoutFollowerV3.needsTokenExchange(target.secret)) {
+                    val header = NightscoutFollowerV3.authorizationHeader(
+                        baseUrl = target.normalizedBaseUrl,
+                        secret = target.secret,
+                        nowMillis = System.currentTimeMillis(),
+                        connectTimeoutMs = CONNECT_TIMEOUT_MS,
+                        readTimeoutMs = READ_TIMEOUT_MS,
+                    ).orEmpty()
+                    if (header.isEmpty()) return null
+                    exchangedFollowerJwt = true
+                    header
+                } else {
+                    // Blank/public, Bearer ..., token=..., or SHA-1 secret -> handled by applyAuth below.
+                    ""
+                }
             } else {
-                NightPost.getV3AuthorizationHeader(CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS).orEmpty()
+                val header = NightPost.getV3AuthorizationHeader(CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS).orEmpty()
+                if (header.isEmpty()) return null
+                header
             }
         } else {
             ""
         }
-        // In v3 mode, never fall through to v1 api-secret auth if token exchange failed.
-        if (target.useV3 && v3Auth.isEmpty()) return null
+        if (cancelled.get()) return null
 
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -175,10 +206,20 @@ internal object InsulinReminderExternalSync {
             }
         }
         activeConnection.set(connection)
+        // Close the race where cancellation fired right before activeConnection.set(connection).
+        if (cancelled.get()) {
+            activeConnection.compareAndSet(connection, null)
+            connection.disconnect()
+            return null
+        }
         try {
             val code = connection.responseCode
-            if (code == HttpURLConnection.HTTP_UNAUTHORIZED && v3Auth.isNotEmpty() && !target.isFollowerMode) {
-                NightPost.dropRejectedV3AuthorizationHeader(v3Auth)
+            if (code == HttpURLConnection.HTTP_UNAUTHORIZED && v3Auth.isNotEmpty()) {
+                if (exchangedFollowerJwt) {
+                    NightscoutFollowerV3.dropToken(v3Auth)
+                } else if (!target.isFollowerMode) {
+                    NightPost.dropRejectedV3AuthorizationHeader(v3Auth)
+                }
                 return null
             }
             if (code == HttpURLConnection.HTTP_NOT_FOUND) return "[]"

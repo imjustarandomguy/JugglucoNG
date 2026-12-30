@@ -173,6 +173,54 @@ class InsulinReminderAlarmTests {
         assertTrue("current external title-matched dose must clear active reminder", notifications.isEmpty())
     }
 
+    @Test
+    fun asymmetricSplitBasalScheduleHasNoDeadZoneBetweenSlots() {
+        val splitPreset = tk.glucodata.data.journal.JournalInsulinPreset(
+            id = PRESET.toLong(),
+            displayName = "Levemir",
+            onsetMinutes = 60,
+            durationMinutes = 1440,
+            accentColor = 0,
+            curveJson = "[]",
+            isBuiltIn = false,
+            isArchived = false,
+            countsTowardIob = false,
+            sortOrder = 0,
+            reminderTimes = listOf(8 * 60, 22 * 60), // 10h / 14h asymmetric split
+        )
+        // Check at 14:00 (6h after 08:00, 8h before 22:00 — previously a dead zone under before-gap horizon).
+        val checkAt = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 14)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dose = tk.glucodata.data.journal.JournalEntry(
+            id = 200L,
+            timestamp = checkAt,
+            sensorSerial = null,
+            type = tk.glucodata.data.journal.JournalEntryType.INSULIN,
+            title = "Levemir",
+            note = null,
+            amount = 10f,
+            glucoseValueMgDl = null,
+            durationMinutes = null,
+            intensity = null,
+            insulinPresetId = PRESET.toLong(),
+            foodId = null,
+            proteinGrams = null,
+            fatGrams = null,
+            source = tk.glucodata.data.journal.JournalEntrySource.NIGHTSCOUT,
+            sourceRecordId = null,
+            createdAt = checkAt,
+            updatedAt = checkAt,
+        )
+        assertTrue(
+            "asymmetric split-basal dose logged at 14:00 must still cover the 08:00 slot",
+            InsulinReminders.coversAnyCurrentReminderWindow(splitPreset, dose, checkAt),
+        )
+    }
+
     private fun restore() = runBlocking {
         SettingsExporter.importPayload(app, backup()).getOrThrow()
         Unit

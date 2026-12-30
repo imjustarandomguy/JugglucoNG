@@ -89,38 +89,56 @@ internal object NightscoutFollowerV3 {
     }
 
     /**
+     * Whether [secret] is a raw Nightscout access token that must be exchanged for a v3 bearer
+     * JWT (as opposed to a blank/public site, an existing `Bearer ...` / `token=...` value, or a
+     * SHA-1 API secret handled directly by [NightscoutFollowerRegistry.applyAuth]).
+     */
+    fun needsTokenExchange(secret: String): Boolean {
+        val trimmed = secret.trim()
+        if (trimmed.isEmpty()) return false
+        return !trimmed.startsWith("Bearer ", ignoreCase = true) &&
+            !trimmed.startsWith("token=", ignoreCase = true) &&
+            !isSha1Hex(trimmed)
+    }
+
+    /**
      * Authorization header for a v3 read, exchanging the access token for a bearer JWT and
      * caching it until it expires. Returns null when the secret is already a header value or
      * no token could be had, so the caller falls back to [NightscoutFollowerRegistry.applyAuth]
      * rather than sending something it knows is wrong.
      */
     @Synchronized
-    fun authorizationHeader(baseUrl: String, secret: String, nowMillis: Long): String? {
+    fun authorizationHeader(
+        baseUrl: String,
+        secret: String,
+        nowMillis: Long,
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 30_000,
+    ): String? {
         val trimmed = secret.trim()
-        if (trimmed.isEmpty()) return null
-        // Already a header value: applyAuth handles these, and there is nothing to exchange.
-        if (trimmed.startsWith("Bearer ", ignoreCase = true) ||
-            trimmed.startsWith("token=", ignoreCase = true) ||
-            isSha1Hex(trimmed)
-        ) {
-            return null
-        }
+        if (!needsTokenExchange(trimmed)) return null
         cached?.let { hit ->
             if (hit.url == baseUrl && hit.secret == trimmed && nowMillis < hit.expiresAt) {
                 return hit.header
             }
         }
-        val fetched = requestToken(baseUrl, trimmed, nowMillis) ?: return null
+        val fetched = requestToken(baseUrl, trimmed, nowMillis, connectTimeoutMs, readTimeoutMs) ?: return null
         cached = fetched
         return fetched.header
     }
 
-    private fun requestToken(baseUrl: String, secret: String, nowMillis: Long): CachedToken? {
+    private fun requestToken(
+        baseUrl: String,
+        secret: String,
+        nowMillis: Long,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+    ): CachedToken? {
         val encoded = URLEncoder.encode(secret, Charsets.UTF_8.name())
         val connection = (URL("$baseUrl/api/v2/authorization/request/$encoded").openConnection()
             as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             requestMethod = "GET"
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "JugglucoNG Nightscout follower")
