@@ -49,6 +49,8 @@ object PreBolusTimer {
     private const val KEY_PRESET_NAME = "pre_bolus_timer_preset_name"
     private const val KEY_ACCENT_COLOR = "pre_bolus_timer_accent_color"
     private const val KEY_FLOOR_MGDL = "pre_bolus_timer_floor_mgdl"
+    private const val KEY_DOSE_ENTRY_ID = "pre_bolus_timer_dose_entry_id"
+    private const val KEY_DOSE_TIMESTAMP = "pre_bolus_timer_dose_timestamp"
 
     private const val PROGRESS_CHANNEL_ID = "pre_bolus_timer_progress"
     private const val ALERT_CHANNEL_ID = "pre_bolus_timer_ready"
@@ -128,6 +130,8 @@ object PreBolusTimer {
             presetName = presetName.trim(),
             accentColorArgb = accentColorArgb,
             eatEarlyFloorMgDl = floorMgDl,
+            doseEntryId = null,
+            doseTimestampMillis = doseTimestampMillis,
         )
         if (timer.isExpired(nowMillis)) {
             cancel(app)
@@ -196,6 +200,80 @@ object PreBolusTimer {
         cancel(app)
         cancelNotification(app, ALERT_NOTIFICATION_ID)
         Log.i(LOG_ID, "cancelled pre-bolus timer after carbs logged")
+    }
+
+    /** Links an active pre-bolus timer to its persisted journal row id once written. */
+    @JvmStatic
+    fun onInsulinEntrySaved(
+        context: Context,
+        entryId: Long,
+        timestampMillis: Long,
+        doseUnits: Float?,
+    ) {
+        if (entryId <= 0L) return
+        val app = context.applicationContext
+        synchronized(stateLock) {
+            val active = _activeTimer.value ?: loadFromPrefs(app) ?: return
+            if (active.doseEntryId != null) return
+            if (!matchesUnlinkedDose(active, timestampMillis, doseUnits)) return
+            val linked = active.copy(doseEntryId = entryId)
+            saveToPrefs(app, linked)
+            _activeTimer.value = linked
+        }
+    }
+
+    /** Cancels an active pre-bolus timer when the insulin entry that started it is deleted. */
+    @JvmStatic
+    fun onInsulinEntryDeleted(
+        context: Context,
+        entryId: Long,
+        timestampMillis: Long,
+        doseUnits: Float?,
+    ) {
+        val app = context.applicationContext
+        val cancelled = synchronized(stateLock) {
+            val active = _activeTimer.value ?: loadFromPrefs(app) ?: return
+            val linkedId = active.doseEntryId
+            val matches = if (linkedId != null) {
+                linkedId == entryId
+            } else {
+                matchesUnlinkedDose(active, timestampMillis, doseUnits)
+            }
+            if (!matches) return
+            clearStateLocked(app)
+            true
+        }
+        if (!cancelled) return
+        cancelAlarm(app)
+        cancelNotification(app, PROGRESS_NOTIFICATION_ID)
+        cancelNotification(app, ALERT_NOTIFICATION_ID)
+        Log.i(LOG_ID, "cancelled pre-bolus timer after insulin entry $entryId deleted")
+    }
+
+    /** Cancels any active pre-bolus timer when all journal entries are deleted. */
+    @JvmStatic
+    fun onAllEntriesDeleted(context: Context) {
+        val app = context.applicationContext
+        val cancelled = synchronized(stateLock) {
+            if ((_activeTimer.value ?: loadFromPrefs(app)) == null) return
+            clearStateLocked(app)
+            true
+        }
+        if (!cancelled) return
+        cancelAlarm(app)
+        cancelNotification(app, PROGRESS_NOTIFICATION_ID)
+        cancelNotification(app, ALERT_NOTIFICATION_ID)
+        Log.i(LOG_ID, "cancelled pre-bolus timer after all journal entries deleted")
+    }
+
+    private fun matchesUnlinkedDose(
+        timer: ActivePreBolusTimer,
+        timestampMillis: Long,
+        doseUnits: Float?,
+    ): Boolean {
+        if (timestampMillis != timer.doseTimestampMillis) return false
+        if (doseUnits == null || !doseUnits.isFinite()) return false
+        return kotlin.math.abs(doseUnits - timer.doseUnits) < 0.001f
     }
 
     internal fun handleAction(context: Context, action: String?) {
@@ -328,6 +406,8 @@ object PreBolusTimer {
             .remove(KEY_PRESET_NAME)
             .remove(KEY_ACCENT_COLOR)
             .remove(KEY_FLOOR_MGDL)
+            .remove(KEY_DOSE_ENTRY_ID)
+            .remove(KEY_DOSE_TIMESTAMP)
             .apply()
     }
 
@@ -340,6 +420,8 @@ object PreBolusTimer {
             .putString(KEY_PRESET_NAME, timer.presetName)
             .putInt(KEY_ACCENT_COLOR, timer.accentColorArgb)
             .putFloat(KEY_FLOOR_MGDL, timer.eatEarlyFloorMgDl)
+            .putLong(KEY_DOSE_ENTRY_ID, timer.doseEntryId ?: -1L)
+            .putLong(KEY_DOSE_TIMESTAMP, timer.doseTimestampMillis)
             .apply()
     }
 
@@ -348,6 +430,8 @@ object PreBolusTimer {
         val endsAt = prefs.getLong(KEY_ENDS_AT, 0L)
         val startedAt = prefs.getLong(KEY_STARTED_AT, 0L)
         if (endsAt <= 0L || startedAt <= 0L) return null
+        val storedEntryId = prefs.getLong(KEY_DOSE_ENTRY_ID, -1L).takeIf { it > 0L }
+        val storedDoseTimestamp = prefs.getLong(KEY_DOSE_TIMESTAMP, startedAt).takeIf { it > 0L } ?: startedAt
         return ActivePreBolusTimer(
             startedAtMillis = startedAt,
             endsAtMillis = endsAt,
@@ -356,6 +440,8 @@ object PreBolusTimer {
             presetName = prefs.getString(KEY_PRESET_NAME, "").orEmpty(),
             accentColorArgb = prefs.getInt(KEY_ACCENT_COLOR, 0xFF4F78A8.toInt()),
             eatEarlyFloorMgDl = prefs.getFloat(KEY_FLOOR_MGDL, PreBolusTimerPolicy.DEFAULT_EAT_EARLY_FLOOR_MGDL),
+            doseEntryId = storedEntryId,
+            doseTimestampMillis = storedDoseTimestamp,
         )
     }
 

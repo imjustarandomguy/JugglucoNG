@@ -390,6 +390,19 @@ class JournalRepository {
                 tk.glucodata.journal.PreBolusTimer.onCarbsLogged(app, entity.timestamp)
             }
         }
+        if (existing == null &&
+            entity.entryType == JournalEntryType.INSULIN.storageValue &&
+            JournalEntrySource.fromStorage(entity.source) == JournalEntrySource.MANUAL
+        ) {
+            tk.glucodata.Applic.app?.let { app ->
+                tk.glucodata.journal.PreBolusTimer.onInsulinEntrySaved(
+                    app,
+                    entity.id,
+                    entity.timestamp,
+                    entity.amount,
+                )
+            }
+        }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
@@ -544,6 +557,7 @@ class JournalRepository {
         if (deleted.any { it.glucoseValueMgDl != null }) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
+        notifyPreBolusInsulinDeleted(deleted)
         return deleted.size
     }
 
@@ -568,24 +582,23 @@ class JournalRepository {
     }
 
     suspend fun deleteEntry(entryId: Long) {
-        var deletedType: String? = null
-        var deletedGlucose: Float? = null
+        var deletedEntry: JournalEntryEntity? = null
         var cloneDeleteQueued = false
         database.withTransaction {
             val existing = dao.getEntryById(entryId)
-            deletedType = existing?.entryType
-            deletedGlucose = existing?.glucoseValueMgDl
+            deletedEntry = existing
             if (existing != null) {
                 cloneDeleteQueued = dao.recordEntryDeletion(existing, System.currentTimeMillis())
             }
             dao.deleteEntryById(entryId)
         }
-        if (cloneDeleteQueued || affectsIob(deletedType)) {
+        if (cloneDeleteQueued || affectsIob(deletedEntry?.entryType)) {
             tk.glucodata.OutboundApiJournalSnapshot.journalChanged()
         }
-        if (deletedGlucose != null) {
+        if (deletedEntry?.glucoseValueMgDl != null) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
+        deletedEntry?.let { notifyPreBolusInsulinDeleted(listOf(it)) }
         // A deletion queues a tombstone, which is the uploader's to carry out.
         tk.glucodata.NightscoutUploadWake.afterJournalChange()
         tk.glucodata.share.Clarity.wake()
@@ -615,9 +628,26 @@ class JournalRepository {
         if (deleted.hadGlucose) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
+        tk.glucodata.Applic.app?.let { app ->
+            tk.glucodata.journal.PreBolusTimer.onAllEntriesDeleted(app)
+        }
         tk.glucodata.NightscoutUploadWake.afterJournalChange()
         tk.glucodata.share.Clarity.wake()
         return deleted.count
+    }
+
+    private fun notifyPreBolusInsulinDeleted(rows: List<JournalEntryEntity>) {
+        val app = tk.glucodata.Applic.app ?: return
+        rows.forEach { row ->
+            if (row.entryType == JournalEntryType.INSULIN.storageValue) {
+                tk.glucodata.journal.PreBolusTimer.onInsulinEntryDeleted(
+                    app,
+                    row.id,
+                    row.timestamp,
+                    row.amount,
+                )
+            }
+        }
     }
 
     /** Applies sender tombstones without turning a receiver-side delete into outbound work. */
@@ -636,6 +666,7 @@ class JournalRepository {
         if (deleted.any { it.glucoseValueMgDl != null }) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
+        notifyPreBolusInsulinDeleted(deleted)
         return deleted.size
     }
 
@@ -662,6 +693,7 @@ class JournalRepository {
         if (deleted.any { it.glucoseValueMgDl != null }) {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
+        notifyPreBolusInsulinDeleted(deleted)
         return deleted.size
     }
 

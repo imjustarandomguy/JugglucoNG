@@ -212,4 +212,68 @@ class PreBolusTimerTests {
         PreBolusTimer.handleAction(app, PreBolusTimer.ACTION_COMPLETE)
         assertNotNull("extended timer must remain active", PreBolusTimer.activeTimer.value)
     }
+
+    @Test
+    fun deletingLinkedInsulinEntryCancelsTimerAndDismissesNotification() {
+        val doseTime = startMs + 2 * minute // slight future timestamp to verify un-clamped matching
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 15,
+            doseUnits = 4.5f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = doseTime,
+            nowMillis = startMs,
+        )
+        PreBolusTimer.onInsulinEntrySaved(app, entryId = 42L, timestampMillis = doseTime, doseUnits = 4.5f)
+        assertEquals(42L, PreBolusTimer.activeTimer.value?.doseEntryId)
+        assertEquals(1, notifications.size)
+
+        // Deleting an unrelated older insulin entry must NOT cancel the active timer.
+        PreBolusTimer.onInsulinEntryDeleted(app, entryId = 17L, timestampMillis = startMs - 60 * minute, doseUnits = 4.5f)
+        assertNotNull("unrelated entry deletion must keep timer active", PreBolusTimer.activeTimer.value)
+        assertEquals(1, notifications.size)
+
+        // Deleting the linked entry (even if its dose/timestamp were edited) cancels the timer and notification.
+        PreBolusTimer.onInsulinEntryDeleted(app, entryId = 42L, timestampMillis = doseTime + minute, doseUnits = 5.0f)
+        assertNull("linked entry deletion must clear timer", PreBolusTimer.activeTimer.value)
+        assertTrue("linked entry deletion must dismiss notification", notifications.isEmpty())
+    }
+
+    @Test
+    fun deletingUnlinkedInsulinEntryMatchesByTimestampAndDose() {
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 15,
+            doseUnits = 3.0f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = startMs,
+            nowMillis = startMs,
+        )
+        // Non-matching dose does not cancel
+        PreBolusTimer.onInsulinEntryDeleted(app, entryId = 99L, timestampMillis = startMs, doseUnits = 6.0f)
+        assertNotNull(PreBolusTimer.activeTimer.value)
+
+        // Matching timestamp + dose cancels even before entryId was linked
+        PreBolusTimer.onInsulinEntryDeleted(app, entryId = 99L, timestampMillis = startMs, doseUnits = 3.0f)
+        assertNull(PreBolusTimer.activeTimer.value)
+        assertTrue(notifications.isEmpty())
+    }
+
+    @Test
+    fun deletingAllEntriesCancelsActiveTimer() {
+        PreBolusTimer.start(
+            app,
+            durationMinutes = 15,
+            doseUnits = 4.0f,
+            presetName = "Admelog",
+            accentColorArgb = 0xFFF06292.toInt(),
+            doseTimestampMillis = startMs,
+            nowMillis = startMs,
+        )
+        PreBolusTimer.onAllEntriesDeleted(app)
+        assertNull(PreBolusTimer.activeTimer.value)
+        assertTrue(notifications.isEmpty())
+    }
 }
