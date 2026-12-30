@@ -421,6 +421,12 @@ static public String getV3AuthorizationHeader() {
     return gettoken(System.currentTimeMillis(),UPLOAD_CONNECT_TIMEOUT_MS,UPLOAD_READ_TIMEOUT_MS,false);
     }
 
+/** Bounded-timeout variant for short-lived receivers such as pre-fire reminder sync. */
+@Keep
+static public String getV3AuthorizationHeader(int connectTimeoutMs, int readTimeoutMs) {
+    return gettoken(System.currentTimeMillis(),connectTimeoutMs,readTimeoutMs,false);
+    }
+
 private static synchronized String getCachedToken(long now) {
     return now<expire ? token : "";
     }

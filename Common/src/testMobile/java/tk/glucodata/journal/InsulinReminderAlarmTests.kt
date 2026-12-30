@@ -133,23 +133,44 @@ class InsulinReminderAlarmTests {
     }
 
     @Test
-    fun importedExternalInsulinDoseDismissesAlreadyPostedReminder() = runBlocking {
+    fun importedExternalInsulinDoseDismissesAlreadyPostedReminderIncludingTitleMatch() = runBlocking {
         restore()
         InsulinReminders.preFireSyncForTests = {}
         ring()
         assertEquals(1, notifications.size)
 
-        tk.glucodata.data.journal.JournalRepository().upsertEntry(
-            tk.glucodata.data.journal.JournalEntryInput(
-                timestamp = System.currentTimeMillis(),
-                type = tk.glucodata.data.journal.JournalEntryType.INSULIN,
-                title = "Tresiba",
-                amount = 18f,
-                insulinPresetId = PRESET.toLong(),
-                source = tk.glucodata.data.journal.JournalEntrySource.NIGHTSCOUT,
-            )
+        // Backdated dose from 2 days ago must NOT dismiss tonight's active reminder.
+        val oldEntry = tk.glucodata.data.journal.JournalEntry(
+            id = 100L,
+            timestamp = System.currentTimeMillis() - 48L * 60L * 60L * 1000L,
+            sensorSerial = null,
+            type = tk.glucodata.data.journal.JournalEntryType.INSULIN,
+            title = "Tresiba",
+            note = null,
+            amount = 18f,
+            glucoseValueMgDl = null,
+            durationMinutes = null,
+            intensity = null,
+            insulinPresetId = PRESET.toLong(),
+            foodId = null,
+            proteinGrams = null,
+            fatGrams = null,
+            source = tk.glucodata.data.journal.JournalEntrySource.NIGHTSCOUT,
+            sourceRecordId = null,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis(),
         )
-        assertTrue("imported Nightscout dose must clear active reminder notification", notifications.isEmpty())
+        InsulinReminders.dismissMatchingActiveReminders(app, oldEntry)
+        assertEquals("historical backfill must not clear active reminder", 1, notifications.size)
+
+        // Current Nightscout dose matched only by preset title (insulinPresetId = null) MUST dismiss.
+        val currentTitleOnly = oldEntry.copy(
+            id = 101L,
+            timestamp = System.currentTimeMillis(),
+            insulinPresetId = null,
+        )
+        InsulinReminders.dismissMatchingActiveReminders(app, currentTitleOnly)
+        assertTrue("current external title-matched dose must clear active reminder", notifications.isEmpty())
     }
 
     private fun restore() = runBlocking {

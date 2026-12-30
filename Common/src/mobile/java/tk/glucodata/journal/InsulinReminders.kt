@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,7 +67,8 @@ object InsulinReminders {
     private const val CHANNEL_ID = "insulin_reminders"
     private const val NOTIFICATION_TAG = "insulin_reminder"
     private const val CONFIRMATION_TIMEOUT_MS = 8_000L
-    internal const val PRE_FIRE_SYNC_TIMEOUT_MS = 4_500L
+    internal const val PRE_FIRE_SYNC_TIMEOUT_MS = 3_500L
+    private const val CONFIRMATION_GUARD_MS = 3_000L
     private const val URI_SCHEME = "tk.glucodata.insulin-reminder"
 
     internal const val ACTION_REMINDER = "tk.glucodata.insulin_reminder.REMINDER"
@@ -88,6 +90,7 @@ object InsulinReminders {
     private val scheduleLock = Any()
     // One Log at a time: two quick taps must not both find the dose missing.
     private val logLock = Mutex()
+    private val confirmationPostedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     @Volatile
     internal var preFireSyncForTests: (suspend (Context) -> Unit)? = null
 
@@ -174,13 +177,68 @@ object InsulinReminders {
 
     /**
      * Takes down an active reminder when a new insulin entry arrives from any source
-     * (manual save, Nightscout import, Clone sync, or pen import).
+     * (manual save, Nightscout import, Clone sync, or pen import), ONLY if the entry
+     * matches the preset via [InsulinReminderPolicy.isDoseOf] (supporting both presetId
+     * and external title matches) AND its timestamp falls inside an active reminder
+     * window (so historical backfills/backdated doses never dismiss tonight's reminder).
      */
     @JvmStatic
-    fun onInsulinEntryWritten(context: Context, insulinPresetId: Long?) {
-        val presetId = insulinPresetId ?: return
+    fun onInsulinEntryWritten(context: Context, entry: JournalEntry) {
+        if (entry.type != JournalEntryType.INSULIN) return
+        val amount = entry.amount ?: return
+        if (!amount.isFinite() || amount <= 0f) return
+        val app = context.applicationContext
+        scope.launch {
+            dismissMatchingActiveReminders(app, entry, System.currentTimeMillis())
+        }
+    }
+
+    internal suspend fun dismissMatchingActiveReminders(
+        context: Context,
+        entry: JournalEntry,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        manager.cancel(NOTIFICATION_TAG, notificationId(presetId))
+        val presets = runCatching { JournalRepository().getInsulinPresetsSnapshot() }.getOrDefault(emptyList())
+        for (preset in presets) {
+            if (!InsulinReminderPolicy.remindsFor(preset)) continue
+            if (!InsulinReminderPolicy.isDoseOf(entry, preset)) continue
+            val recentConfirm = confirmationPostedAt[preset.id]
+            if (recentConfirm != null && nowMillis - recentConfirm in 0L..CONFIRMATION_GUARD_MS) {
+                continue
+            }
+            if (coversAnyCurrentReminderWindow(preset, entry, nowMillis)) {
+                manager.cancel(NOTIFICATION_TAG, notificationId(preset.id))
+            }
+        }
+    }
+
+    internal fun coversAnyCurrentReminderWindow(
+        preset: JournalInsulinPreset,
+        entry: JournalEntry,
+        nowMillis: Long,
+    ): Boolean {
+        val singleEntry = listOf(entry)
+        for (minuteOfDay in preset.reminderTimes) {
+            val nextDue = InsulinReminderPolicy.nextOccurrence(nowMillis, minuteOfDay)
+            val prevDue = nextDue - 24L * 60L * 60L * 1000L
+            // Check both the most recent due slot (e.g. reminder already rang or snoozed)
+            // and the upcoming slot (in case entry was logged inside the pre-due window).
+            val candidates = listOf(prevDue, nextDue)
+            for (dueAt in candidates) {
+                val windowStart = InsulinReminderPolicy.windowStart(dueAt, minuteOfDay, preset.reminderTimes)
+                val windowEnd = maxOf(dueAt, nowMillis) + InsulinReminderPolicy.FUTURE_TOLERANCE_MILLIS
+                val pastHorizonMs = InsulinReminderPolicy.windowMinutesBefore(minuteOfDay, preset.reminderTimes) * 60_000L
+                // Ignore stale past slots whose cycle has already elapsed.
+                if (nowMillis - dueAt > pastHorizonMs) continue
+                if (entry.timestamp in windowStart..windowEnd &&
+                    !InsulinReminderPolicy.shouldNotify(preset, minuteOfDay, dueAt, nowMillis, singleEntry)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /** What keeps reminders from arriving as set, for the insulin library to say. */
@@ -255,17 +313,21 @@ object InsulinReminders {
             return
         }
         // Pull fresh external treatments (e.g. Nightscout) before firing so a dose entered from
-        // another client isn't missed between periodic syncs. Bounded so offline/slow servers
-        // never delay or block the reminder.
+        // another client isn't missed between periodic syncs. Strictly bounded so goAsync() never
+        // approaches Android's 10s limit.
         withTimeoutOrNull(PRE_FIRE_SYNC_TIMEOUT_MS) {
-            runCatching {
+            try {
                 val syncHook = preFireSyncForTests
                 if (syncHook != null) {
                     syncHook(context)
                 } else {
                     InsulinReminderExternalSync.syncBeforeReminder(context)
                 }
-            }.onFailure { Log.i(LOG_ID, "pre-fire sync failed: ${it.message}") }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.i(LOG_ID, "pre-fire sync failed: ${t.message}")
+            }
         }
         val checkNow = System.currentTimeMillis()
         entries = repository.getEntriesBetweenSnapshot(
@@ -331,6 +393,7 @@ object InsulinReminders {
             amount = dose,
             insulinPresetId = preset.id
         )
+        confirmationPostedAt[preset.id] = System.currentTimeMillis()
         repository.upsertEntry(input)
         postConfirmation(context, preset, dose)
     }

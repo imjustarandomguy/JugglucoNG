@@ -328,7 +328,7 @@ class JournalRepository {
         }
         if (existing == null && entity.entryType == JournalEntryType.INSULIN.storageValue) {
             tk.glucodata.Applic.app?.let { app ->
-                tk.glucodata.journal.InsulinReminders.onInsulinEntryWritten(app, entity.insulinPresetId)
+                tk.glucodata.journal.InsulinReminders.onInsulinEntryWritten(app, entity.toModel())
             }
         }
         if (entity.glucoseValueMgDl != null || existing?.glucoseValueMgDl != null) {
