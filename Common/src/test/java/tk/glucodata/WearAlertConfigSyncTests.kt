@@ -533,7 +533,7 @@ class WearAlertConfigSyncTests {
             quietWindowUntilMs = futureUntil,
             quietWindowMode = AlertDeliveryPolicy.QUIET_NOTIFICATION_ONLY,
             quietWindowBreakthroughMinutes = 15,
-            quietWindowBreakthroughScope = AlertDeliveryPolicy.QUIET_BREAKTHROUGH_VERY_HIGH,
+            quietWindowBreakthroughScope = AlertDeliveryPolicy.BREAKTHROUGH_VERY_ONLY,
         )
 
         val encoded = WearAlertConfigSync.encode(snapshot)
@@ -541,13 +541,13 @@ class WearAlertConfigSyncTests {
         assertEquals(futureUntil, decoded.quietWindowUntilMs)
         assertEquals(AlertDeliveryPolicy.QUIET_NOTIFICATION_ONLY, decoded.quietWindowMode)
         assertEquals(15, decoded.quietWindowBreakthroughMinutes)
-        assertEquals(AlertDeliveryPolicy.QUIET_BREAKTHROUGH_VERY_HIGH, decoded.quietWindowBreakthroughScope)
+        assertEquals(AlertDeliveryPolicy.BREAKTHROUGH_VERY_ONLY, decoded.quietWindowBreakthroughScope)
 
         assertEquals(1, WearAlertConfigSync.apply(decoded, targetIsMmol = true))
         assertTrue(tk.glucodata.alerts.QuietWindow.untilMs(now) > now)
         assertEquals(AlertDeliveryPolicy.QUIET_NOTIFICATION_ONLY, tk.glucodata.alerts.QuietWindow.mode())
         assertEquals(15, tk.glucodata.alerts.QuietWindow.breakthroughMinutes())
-        assertEquals(AlertDeliveryPolicy.QUIET_BREAKTHROUGH_VERY_HIGH, tk.glucodata.alerts.QuietWindow.breakthroughScope())
+        assertEquals(AlertDeliveryPolicy.BREAKTHROUGH_VERY_ONLY, tk.glucodata.alerts.QuietWindow.breakthroughScope())
 
         // Ending the quiet window on the phone (quietWindowUntilMs = 0) ends it on the watch too.
         val ended = decoded.copy(quietWindowUntilMs = 0L)
