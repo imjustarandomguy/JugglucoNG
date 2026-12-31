@@ -1484,6 +1484,12 @@ object WearSync2 {
                 if (!localOwner && !repair) WearSensorSelectionSync.alignCurrentSensor(fallback = serial)
             }
             if ((!repair && written > 0) || nativeStored > 0 || sealedChanged) UiRefreshBus.requestSyncedDataRefresh()
+            if (Applic.isWearable && final && !repair && (written > 0 || nativeStored > 0) && Applic.app != null) {
+                // Evaluate alerts while the incoming Wear DataLayer delivery still holds the
+                // watch awake: AlertRuntimeManager's 15 s executor pauses in Doze.
+                runCatching { tk.glucodata.alerts.AlertRuntimeManager.ensureMonitoring() }
+                    .onFailure { Log.stack(LOG_ID, "evaluate alerts after chunk", it) }
+            }
             if (doLog) Log.i(LOG_ID, "ingested $written/$count triples for $serial final=$final")
         }.onFailure { Log.stack(LOG_ID, "onChunk", it) }
     }

@@ -10,6 +10,7 @@ import tk.glucodata.alerts.AlertDeliveryMode
 import tk.glucodata.alerts.AlertNotificationDismissAction
 import tk.glucodata.alerts.AlertRepository
 import tk.glucodata.alerts.AlertType
+import tk.glucodata.alerts.QuietWindow
 import tk.glucodata.alerts.WearAlertDeliveryPreferences
 import tk.glucodata.alerts.sanitizeAlertDurationSeconds
 import tk.glucodata.alerts.sanitizeExpiryWarningMinutes
@@ -49,6 +50,10 @@ object WearAlertConfigSync {
     private const val GLOBAL_SAME_DIR_SUPP = "sameDirSupp"
     private const val GLOBAL_ACK_HIGH_COV = "ackHighCov"
     private const val GLOBAL_DISMISS_ACTION = "dismissAction"
+    private const val GLOBAL_QUIET_UNTIL = "quietUntil"
+    private const val GLOBAL_QUIET_MODE = "quietMode"
+    private const val GLOBAL_QUIET_BT_MIN = "quietBtMin"
+    private const val GLOBAL_QUIET_BT_SCOPE = "quietBtScope"
 
     private const val F_ENABLED = "enabled"
     private const val F_THRESHOLD = "threshold"
@@ -93,6 +98,11 @@ object WearAlertConfigSync {
         // Optional monotonic revision emitted by phone deliveries so the watch ignores stale
         // out-of-order snapshots; null for legacy phones and unit fixtures.
         val revision: Long? = null,
+        // Optional phone-owned quiet window state mirrored onto Wear OS; null for legacy peers/fixtures.
+        val quietWindowUntilMs: Long? = null,
+        val quietWindowMode: String? = null,
+        val quietWindowBreakthroughMinutes: Int? = null,
+        val quietWindowBreakthroughScope: String? = null,
     )
 
     @JvmStatic
@@ -105,6 +115,26 @@ object WearAlertConfigSync {
                 val config = AlertRepository.loadConfig(type)
                 if (Applic.isWearable) config else WearAlertDeliveryPreferences.resolveForWatch(config)
             }.getOrNull()
+        }
+        val quietUntil = if (!Applic.isWearable) {
+            runCatching { QuietWindow.untilMs(System.currentTimeMillis()) }.getOrNull()
+        } else {
+            null
+        }
+        val quietMode = if (!Applic.isWearable) {
+            runCatching { QuietWindow.mode() }.getOrNull()
+        } else {
+            null
+        }
+        val quietBtMin = if (!Applic.isWearable) {
+            runCatching { QuietWindow.breakthroughMinutes() }.getOrNull()
+        } else {
+            null
+        }
+        val quietBtScope = if (!Applic.isWearable) {
+            runCatching { QuietWindow.breakthroughScope() }.getOrNull()
+        } else {
+            null
         }
         return Snapshot(
             sourceIsMmol = isMmol,
@@ -119,6 +149,10 @@ object WearAlertConfigSync {
                 AlertRepository.loadNotificationDismissAction()
             }.getOrDefault(AlertNotificationDismissAction.DISMISS),
             revision = revision,
+            quietWindowUntilMs = quietUntil,
+            quietWindowMode = quietMode,
+            quietWindowBreakthroughMinutes = quietBtMin,
+            quietWindowBreakthroughScope = quietBtScope,
         )
     }
 
@@ -132,6 +166,10 @@ object WearAlertConfigSync {
         append(PREFIX_GLOBAL).append(GLOBAL_SAME_DIR_SUPP).append('=').append(snapshot.sameDirectionSuppressionMinutes).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_ACK_HIGH_COV).append('=').append(snapshot.acknowledgedHighCoverageEnabled).append('\n')
         append(PREFIX_GLOBAL).append(GLOBAL_DISMISS_ACTION).append('=').append(snapshot.notificationDismissAction.name).append('\n')
+        snapshot.quietWindowUntilMs?.let { append(PREFIX_GLOBAL).append(GLOBAL_QUIET_UNTIL).append('=').append(it.coerceAtLeast(0L)).append('\n') }
+        snapshot.quietWindowMode?.let { append(PREFIX_GLOBAL).append(GLOBAL_QUIET_MODE).append('=').append(QuietWindow.parseMode(it)).append('\n') }
+        snapshot.quietWindowBreakthroughMinutes?.let { append(PREFIX_GLOBAL).append(GLOBAL_QUIET_BT_MIN).append('=').append(QuietWindow.sanitizeBreakthroughMinutes(it)).append('\n') }
+        snapshot.quietWindowBreakthroughScope?.let { append(PREFIX_GLOBAL).append(GLOBAL_QUIET_BT_SCOPE).append('=').append(AlertDeliveryPolicy.normalizeBreakthroughScope(it)).append('\n') }
 
         snapshot.configs.forEach { config ->
             val prefix = "$PREFIX_ALERT${config.type.id}:"
@@ -282,6 +320,10 @@ object WearAlertConfigSync {
         val ackHighCov = globals[GLOBAL_ACK_HIGH_COV]?.toBooleanStrictOrNull()
             ?: AlertDefaults.ACKNOWLEDGED_HIGH_COVERAGE_ENABLED
         val dismissAction = parseEnum(globals[GLOBAL_DISMISS_ACTION], AlertNotificationDismissAction.DISMISS)
+        val quietUntil = globals[GLOBAL_QUIET_UNTIL]?.toLongOrNull()?.takeIf { it >= 0L }
+        val quietMode = globals[GLOBAL_QUIET_MODE]?.let { QuietWindow.parseMode(it) }
+        val quietBtMin = globals[GLOBAL_QUIET_BT_MIN]?.toIntOrNull()?.let { QuietWindow.sanitizeBreakthroughMinutes(it) }
+        val quietBtScope = globals[GLOBAL_QUIET_BT_SCOPE]?.let { AlertDeliveryPolicy.normalizeBreakthroughScope(it) }
 
         return Snapshot(
             sourceIsMmol = sourceIsMmol,
@@ -291,6 +333,10 @@ object WearAlertConfigSync {
             notificationDismissAction = dismissAction,
             hasUnsupportedTypes = perAlert.size != configs.size,
             revision = revisionValue,
+            quietWindowUntilMs = quietUntil,
+            quietWindowMode = quietMode,
+            quietWindowBreakthroughMinutes = quietBtMin,
+            quietWindowBreakthroughScope = quietBtScope,
         )
     }
 
@@ -381,6 +427,19 @@ object WearAlertConfigSync {
                     )
                     applied++
                 }.onFailure { Log.stack(LOG_ID, "apply ${incoming.type}", it) }
+            }
+            if (snapshot.quietWindowUntilMs != null) {
+                runCatching {
+                    Applic.app?.let { app ->
+                        QuietWindow.applySyncedFromPhone(
+                            context = app,
+                            untilMs = snapshot.quietWindowUntilMs,
+                            mode = snapshot.quietWindowMode,
+                            breakthroughMinutes = snapshot.quietWindowBreakthroughMinutes,
+                            breakthroughScope = snapshot.quietWindowBreakthroughScope,
+                        )
+                    }
+                }.onFailure { Log.stack(LOG_ID, "apply quiet window", it) }
             }
             if (incomingRevision != null && applied > 0) {
                 writeLastAppliedRevision(incomingRevision)

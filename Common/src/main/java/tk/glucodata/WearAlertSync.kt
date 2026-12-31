@@ -9,6 +9,7 @@ import tk.glucodata.alerts.AlertType
 /** Two-way acknowledgements. Retain the newest action per kind across process death/reconnect. */
 object WearAlertSync {
     const val EXTRA_PRESENTED_AT_MS = "alert_presented_at_ms"
+    private val lock = Any()
     private val prefs get() = Applic.app?.getSharedPreferences("wear_alert_ack", Context.MODE_PRIVATE)
 
     private fun current(kind: Int): WearAlertAcknowledgement? {
@@ -18,17 +19,19 @@ object WearAlertSync {
             prefs?.getLong("until_$kind", 0) ?: 0)
     }
 
-    private fun save(action: WearAlertAcknowledgement) {
+    private fun save(action: WearAlertAcknowledgement, adoptPending: Boolean = false) {
         prefs?.edit()?.putLong("at_${action.kind}", action.actedAtMs)
             ?.putLong("until_${action.kind}", action.untilMs)
-            ?.putBoolean("snoozed_${action.kind}", action.snoozed)?.apply()
+            ?.putBoolean("snoozed_${action.kind}", action.snoozed)
+            ?.putBoolean("adopt_pending_${action.kind}", adoptPending)?.apply()
     }
 
-    fun nextActionTimeMillis(kind: Int): Long =
+    fun nextActionTimeMillis(kind: Int): Long = synchronized(lock) {
         maxOf(System.currentTimeMillis(), (current(kind)?.actedAtMs ?: 0) + 1)
+    }
 
     fun record(action: WearAlertAcknowledgement) {
-        save(action)
+        synchronized(lock) { save(action, adoptPending = false) }
         MessageSender.sendAlertAcknowledgement(null, action.encode())
     }
 
@@ -52,15 +55,45 @@ object WearAlertSync {
             (presentedAtMs > 0 && it.actedAtMs >= presentedAtMs))
     } ?: false
 
+    /**
+     * If a peer dismissed [kind] before this device entered the active episode,
+     * returns the active suppression deadline once and consumes the pending adoption
+     * so only the matching live episode is marked dismissed.
+     */
+    @JvmStatic
+    fun consumeRemoteDismissAdoption(kind: Int): Long? = synchronized(lock) {
+        val store = prefs ?: return@synchronized null
+        if (!store.getBoolean("adopt_pending_$kind", false)) return@synchronized null
+        val action = current(kind)
+        val now = System.currentTimeMillis()
+        store.edit().putBoolean("adopt_pending_$kind", false).apply()
+        if (action == null || action.snoozed || action.isCancellation || action.untilMs <= now) {
+            null
+        } else {
+            action.untilMs
+        }
+    }
+
     fun onMessage(data: ByteArray?) {
         val action = WearAlertAcknowledgement.decode(data, System.currentTimeMillis()) ?: return
         Handler(Looper.getMainLooper()).post {
             // Expired messages must not dismiss a fresh episode. Keep the timestamp as a
             // tombstone so an older, reordered message cannot replace this action either.
-            val previous = current(action.kind)
-            if (action.supersedes(previous)) {
-                save(action)
-                if (!action.isCancellation && action.untilMs > System.currentTimeMillis()) AlertActions.applyRemote(action)
+            val (accepted, previous, activeRemote) = synchronized(lock) {
+                val prev = current(action.kind)
+                if (!action.supersedes(prev)) {
+                    Triple(false, prev, false)
+                } else {
+                    val active = !action.isCancellation && action.untilMs > System.currentTimeMillis()
+                    val type = AlertType.fromId(action.kind)
+                    val adoptPending = active && !action.snoozed && type != null &&
+                        !tk.glucodata.alerts.AlertStateTracker.isEpisodeActive(type)
+                    save(action, adoptPending = adoptPending)
+                    Triple(true, prev, active)
+                }
+            }
+            if (accepted) {
+                if (activeRemote) AlertActions.applyRemote(action)
                 else AlertActions.applyExpiredRemote(action, previous)
             }
         }

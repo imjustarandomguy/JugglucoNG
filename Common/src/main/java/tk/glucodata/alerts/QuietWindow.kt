@@ -97,7 +97,7 @@ object QuietWindow {
         val active: Boolean get() = untilMs > 0L
     }
 
-    private val prefs by lazy { Applic.app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val prefs get() = Applic.app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _state by lazy { MutableStateFlow(readState(System.currentTimeMillis())) }
     val state: StateFlow<State> get() = _state.asStateFlow()
 
@@ -184,10 +184,12 @@ object QuietWindow {
 
     fun setBreakthroughScope(scope: String) {
         prefs.edit().putString(KEY_BREAKTHROUGH_SCOPE, AlertDeliveryPolicy.normalizeBreakthroughScope(scope)).apply()
+        pushToWatch()
     }
 
     fun setBreakthroughMinutes(minutes: Int) {
         prefs.edit().putInt(KEY_BREAKTHROUGH_MINUTES, sanitizeBreakthroughMinutes(minutes)).apply()
+        pushToWatch()
     }
 
     fun setDefaultMinutes(minutes: Int) {
@@ -205,6 +207,7 @@ object QuietWindow {
             showActiveNotification(context, until, normalized)
             requestTileRefresh(context)
         }
+        pushToWatch()
     }
 
     fun startFor(context: Context, durationMs: Long, mode: String = mode()) {
@@ -227,7 +230,62 @@ object QuietWindow {
         scheduleExpiry(context, until)
         showActiveNotification(context, until, normalized)
         requestTileRefresh(context)
+        pushToWatch()
         Log.i(LOG_ID, "Quiet window until $until mode=$normalized")
+    }
+
+    /**
+     * Applies quiet-window state synced from the phone onto the watch without
+     * echoing back to Wear or resetting an already-running breakthrough episode
+     * when the same window end time is re-delivered on reconnect.
+     */
+    @JvmStatic
+    fun applySyncedFromPhone(
+        context: Context,
+        untilMs: Long,
+        mode: String?,
+        breakthroughMinutes: Int?,
+        breakthroughScope: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        val editor = prefs.edit()
+        val normalizedMode = mode?.let { parseMode(it) } ?: mode()
+        editor.putString(KEY_MODE, normalizedMode)
+        if (breakthroughMinutes != null) {
+            editor.putInt(KEY_BREAKTHROUGH_MINUTES, sanitizeBreakthroughMinutes(breakthroughMinutes))
+        }
+        if (breakthroughScope != null) {
+            editor.putString(KEY_BREAKTHROUGH_SCOPE, AlertDeliveryPolicy.normalizeBreakthroughScope(breakthroughScope))
+        }
+        val previousUntil = effectiveUntil(prefs.getLong(KEY_UNTIL, 0L), nowMs)
+        val effective = if (untilMs > nowMs) cappedUntil(untilMs, nowMs) else 0L
+        if (effective > nowMs) {
+            editor.putLong(KEY_UNTIL, effective).apply()
+            _state.value = State(effective, normalizedMode)
+            if (effective != previousUntil) {
+                clearAllSilencedEpisodes()
+                scheduleExpiry(context, effective)
+                Log.i(LOG_ID, "Synced quiet window until $effective mode=$normalizedMode")
+            }
+        } else {
+            editor.remove(KEY_UNTIL).apply()
+            _state.value = State(0L, normalizedMode)
+            if (previousUntil > 0L) {
+                clearAllSilencedEpisodes()
+                try {
+                    cancelExpiry(context)
+                } catch (t: Throwable) {
+                    Log.stack(LOG_ID, "cancelExpiry synced", t)
+                }
+                Log.i(LOG_ID, "Synced quiet window ended")
+            }
+        }
+    }
+
+    private fun pushToWatch() {
+        if (!Applic.isWearable) {
+            runCatching { tk.glucodata.WearAlertConfigSync.push() }
+        }
     }
 
     fun end(context: Context) {
@@ -393,6 +451,9 @@ object QuietWindow {
             requestTileRefresh(context)
         } catch (t: Throwable) {
             Log.stack(LOG_ID, "endInternal", t)
+        }
+        if (!expired) {
+            pushToWatch()
         }
         Log.i(LOG_ID, if (expired) "Quiet window expired" else "Quiet window ended")
     }

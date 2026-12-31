@@ -311,4 +311,46 @@ class WearAlertSyncTests {
         assertFalse(SnoozeManager.isSnoozed(AlertType.HIGH))
         assertFalse(WearAlertSync.isSuppressed(AlertType.HIGH.id))
     }
+
+    @Test fun remoteDismissArrivingBeforeLocalConditionCanBeAdoptedOnceForActiveEpisode() {
+        val now = System.currentTimeMillis()
+        // Phone dismissed HIGH 2s before the watch ingested the reading.
+        receive(WearAlertAcknowledgement(AlertType.HIGH.id, false, now, now + 300_000))
+        assertFalse(AlertStateTracker.isEpisodeActive(AlertType.HIGH))
+
+        // Watch now sees the active HIGH condition and adopts the peer dismissal.
+        val adoptedUntil = WearAlertSync.consumeRemoteDismissAdoption(AlertType.HIGH.id)
+        assertEquals(now + 300_000, adoptedUntil)
+        AlertStateTracker.adoptRemoteDismissal(AlertType.HIGH, adoptedUntil!!)
+        assertTrue(AlertStateTracker.isEpisodeActive(AlertType.HIGH))
+        assertTrue(AlertStateTracker.isDismissed(AlertType.HIGH))
+
+        // Even after the 5-minute /alertack deadline expires, the active episode stays dismissed.
+        Applic.app.getSharedPreferences("wear_alert_ack", 0).edit().putLong("until_1", now - 1).commit()
+        assertFalse(WearAlertSync.isSuppressed(AlertType.HIGH.id))
+        assertFalse(
+            AlertStateTracker.shouldTrigger(
+                AlertType.HIGH,
+                tk.glucodata.alerts.AlertConfig(type = AlertType.HIGH, enabled = true),
+            )
+        )
+
+        // Second consume returns null (one-shot adoption), and once glucose clears a fresh episode can fire.
+        assertNull(WearAlertSync.consumeRemoteDismissAdoption(AlertType.HIGH.id))
+        AlertStateTracker.resetState(AlertType.HIGH)
+        (AlertStateTracker::class.java.getDeclaredField("cooldownUntilTime")
+            .apply { isAccessible = true }.get(AlertStateTracker) as MutableMap<*, *>).clear()
+        assertTrue(
+            AlertStateTracker.shouldTrigger(
+                AlertType.HIGH,
+                tk.glucodata.alerts.AlertConfig(type = AlertType.HIGH, enabled = true),
+            )
+        )
+    }
+
+    @Test fun remoteSnoozeDoesNotSetRemoteDismissAdoption() {
+        val now = System.currentTimeMillis()
+        receive(WearAlertAcknowledgement(AlertType.HIGH.id, true, now, now + 900_000))
+        assertNull(WearAlertSync.consumeRemoteDismissAdoption(AlertType.HIGH.id))
+    }
 }

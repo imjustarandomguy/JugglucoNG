@@ -125,8 +125,29 @@ object AlertStateTracker {
         return true
     }
 
+    /**
+     * Marks a currently active condition as dismissed after adopting a peer's
+     * dismissal that arrived just before this device evaluated the episode.
+     */
+    @Synchronized
+    fun adoptRemoteDismissal(type: AlertType, cooldownUntilMs: Long) {
+        if (manualTests.isPending(type) || manualTests.isActive(type)) return
+        if (!lastTriggerTime.containsKey(type)) {
+            lastTriggerTime[type] = System.currentTimeMillis()
+        }
+        dismissedAlerts.add(type)
+        cooldownUntilTime[type] = maxOf(cooldownUntilTime[type] ?: 0L, cooldownUntilMs)
+        lastFiringAcknowledged[type] = true
+        QuietWindow.clearSilencedEpisode(type.id)
+        Log.i(LOG_ID, "Adopted peer dismissal for active ${type.name} episode")
+    }
+
     @Synchronized
     fun isManualTestActive(type: AlertType): Boolean = manualTests.isActive(type)
+
+    @Synchronized
+    fun isManualTestPendingOrActive(type: AlertType): Boolean =
+        manualTests.isPending(type) || manualTests.isActive(type)
 
     /** LOSS does not use shouldTrigger for production; retire its test only on real delivery. */
     @Synchronized
