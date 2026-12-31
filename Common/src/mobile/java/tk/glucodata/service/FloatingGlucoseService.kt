@@ -211,6 +211,30 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         presence.onComposeTimedOut()
         updatePillWindow()
     }
+    private var reattachRetryAttempt = 0
+    private val retryAttachPill = Runnable {
+        if (presence.shown && presence.screenOn && (hostWindowManager == null || overlayRoot?.isAttachedToWindow != true)) {
+            tk.glucodata.Log.i(LOG_ID, "retrying pill attach (attempt $reattachRetryAttempt)")
+            detachPill()
+            attachPill()
+        }
+    }
+    private val configChangedUpdate = Runnable {
+        if (overlayRoot == null) return@Runnable
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (power.isInteractive != presence.screenOn) {
+            updateForScreen()
+        } else if (presence.shown && (hostWindowManager == null || overlayRoot?.isAttachedToWindow != true)) {
+            tk.glucodata.Log.i(LOG_ID, "config changed with detached pill; reattaching")
+            resetReattachRetry()
+            detachPill()
+            attachPill()
+        }
+        overlayRoot?.requestApplyInsets()
+        // Freeform too: a spot that was fine in portrait can be off-screen in
+        // landscape.
+        applyOverlayPlacement()
+    }
     // When the screen came on (uptime) until the pill's window is back, for its log line.
     private var screenOnAt = 0L
 
@@ -333,6 +357,24 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             setViewTreeLifecycleOwner(this@FloatingGlucoseService)
             setViewTreeViewModelStoreOwner(this@FloatingGlucoseService)
             setViewTreeSavedStateRegistryOwner(this@FloatingGlucoseService)
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    resetReattachRetry()
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    // detachPill() clears hostWindowManager before removing the view; if it is still
+                    // set, the system (e.g. Android Auto / Car Mode display transition) detached it.
+                    if (hostWindowManager != null) {
+                        tk.glucodata.Log.i(LOG_ID, "pill window detached unexpectedly; scheduling reattach")
+                        hostWindowManager = null
+                        closeDetails()
+                        if (presence.shown && presence.screenOn) {
+                            scheduleReattachRetry()
+                        }
+                    }
+                }
+            })
         }
         overlayRoot = root
         root.optOutOfForceDark()
@@ -769,9 +811,30 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         val root = overlayRoot ?: return
         val app = windowManager ?: return
         val host = pillHost ?: return
-        if (hostWindowManager != null) return
+        if (hostWindowManager != null && root.isAttachedToWindow) return
+        if (hostWindowManager != null) {
+            // Stale host reference after an unobserved detach; clear before re-adding.
+            hostWindowManager = null
+        }
         forceLayoutTree(root)
-        if (!addOverlay(host, root) && host !== app) addOverlay(app, root)
+        val attached = addOverlay(host, root) || (host !== app && addOverlay(app, root))
+        if (attached) {
+            resetReattachRetry()
+        } else if (presence.shown && presence.screenOn) {
+            scheduleReattachRetry()
+        }
+    }
+
+    private fun scheduleReattachRetry() {
+        val delayMs = FloatingPillWatchdog.reattachBackoffMillis(reattachRetryAttempt) ?: return
+        reattachRetryAttempt++
+        mainHandler.removeCallbacks(retryAttachPill)
+        mainHandler.postDelayed(retryAttachPill, delayMs)
+    }
+
+    private fun resetReattachRetry() {
+        reattachRetryAttempt = 0
+        mainHandler.removeCallbacks(retryAttachPill)
     }
 
     /**
@@ -797,6 +860,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
 
     /** Removes the pill's window; its composition stays, see pillRecomposer. */
     private fun detachPill() {
+        mainHandler.removeCallbacks(retryAttachPill)
         val root = overlayRoot ?: return
         val host = hostWindowManager ?: return
         closeDetails()
@@ -849,6 +913,7 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             loadHistory()
             followReadings()
         } else if (!presence.screenOn) {
+            resetReattachRetry()
             // detachPill closes it with the pill's window; this, even with no pill window in.
             closeDetails()
             historyJob?.cancel()
@@ -1056,7 +1121,13 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         // A missed SCREEN_OFF would otherwise keep the pill and this check going.
         val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (power.isInteractive != presence.screenOn) updateForScreen()
-        if (!presence.shown || hostWindowManager == null) return false
+        if (!presence.shown) return false
+        if (hostWindowManager == null || overlayRoot?.isAttachedToWindow != true) {
+            tk.glucodata.Log.i(LOG_ID, "pill window missing while shown; reattaching")
+            detachPill()
+            attachPill()
+            return hostWindowManager != null
+        }
 
         val serial = glucoseRepository.currentSerial.value
         val storedNewest = if (serial.isBlank()) 0L else withContext(Dispatchers.IO) {
@@ -1282,12 +1353,10 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         closeDetails()
-        overlayRoot?.post {
-            overlayRoot?.requestApplyInsets()
-            // Freeform too: a spot that was fine in portrait can be off-screen in
-            // landscape.
-            applyOverlayPlacement()
-        }
+        // Post on mainHandler rather than overlayRoot: View.post() queues without running
+        // if Android Auto / Car Mode detached the overlay view during the transition.
+        mainHandler.removeCallbacks(configChangedUpdate)
+        mainHandler.post(configChangedUpdate)
     }
 
     /**
@@ -1336,6 +1405,8 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         closeDetails()
         mainHandler.removeCallbacks(updatePillWindowLater)
         mainHandler.removeCallbacks(composeTimedOut)
+        mainHandler.removeCallbacks(configChangedUpdate)
+        resetReattachRetry()
         // The id is shared with keeprunning's glucose notification; detach it while keeprunning still holds it.
         val held = tk.glucodata.Notify.keeprunningHoldsGlucoseNotification()
         stopForeground(if (held) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
@@ -1343,9 +1414,12 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
         store.clear()
         pillRecomposer.cancel()
         serviceScope.cancel()
-        if (overlayRoot != null) {
+        val root = overlayRoot
+        val host = hostWindowManager
+        hostWindowManager = null
+        if (root != null) {
             try {
-                hostWindowManager?.removeView(overlayRoot)
+                host?.removeView(root)
             } catch (e: Exception) {
                 e.printStackTrace()
             }
