@@ -82,6 +82,11 @@ internal class FloatingPillWatchdog {
         const val VERIFY_DELAY_MS = 3_000L
 
         private const val NOT_TRIED = Long.MIN_VALUE
+        private val REATTACH_BACKOFF_MS = longArrayOf(1_000L, 2_000L, 4_000L)
+
+        /** Bounded retry delay after an unexpected detach or transient addView failure; null once exhausted. */
+        fun reattachBackoffMillis(attempt: Int): Long? =
+            if (attempt in REATTACH_BACKOFF_MS.indices) REATTACH_BACKOFF_MS[attempt] else null
 
         /** Whether [later] is a later reading than the one taken at [than]. */
         fun isLaterReading(later: Long, than: Long): Boolean =

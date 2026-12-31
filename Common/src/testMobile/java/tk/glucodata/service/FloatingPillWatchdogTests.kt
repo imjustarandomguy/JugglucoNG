@@ -148,4 +148,13 @@ class FloatingPillWatchdogTests {
         assertTrue(FloatingPillWatchdog.isLaterReading(later = t0, than = 0L))
         assertFalse(FloatingPillWatchdog.isLaterReading(later = t0, than = t0))
     }
+
+    @Test
+    fun reattachBackoffIsBoundedAndStopsAfterThreeAttempts() {
+        assertEquals(1_000L, FloatingPillWatchdog.reattachBackoffMillis(0))
+        assertEquals(2_000L, FloatingPillWatchdog.reattachBackoffMillis(1))
+        assertEquals(4_000L, FloatingPillWatchdog.reattachBackoffMillis(2))
+        assertEquals(null, FloatingPillWatchdog.reattachBackoffMillis(3))
+        assertEquals(null, FloatingPillWatchdog.reattachBackoffMillis(-1))
+    }
 }
