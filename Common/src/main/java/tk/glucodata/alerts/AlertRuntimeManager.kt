@@ -1059,7 +1059,19 @@ object AlertRuntimeManager {
             }
         }
     }
+    private fun tryAdoptActivePeerDismissal(type: AlertType): Boolean {
+        if (AlertStateTracker.isManualTestPendingOrActive(type)) return false
+        if (SnoozeManager.isSnoozed(type)) return false
+        if (!AlertRepository.loadConfig(type).isActiveNow()) return false
+        val untilMs = tk.glucodata.WearAlertSync.consumeRemoteDismissAdoption(type.id) ?: return false
+        AlertStateTracker.adoptRemoteDismissal(type, untilMs)
+        return true
+    }
+
     private fun triggerAlert(type: AlertType, glucoseValue: Float, rate: Float, message: String): Boolean {
+        if (tryAdoptActivePeerDismissal(type)) {
+            return false
+        }
         try {
             val triggered = Notify.triggerSupplementalGlucoseAlert(type.id, glucoseValue, rate, message)
             if (triggered) {
